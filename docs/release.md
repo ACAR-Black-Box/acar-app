@@ -39,8 +39,9 @@ La clé signe toutes les versions : la perdre oblige chaque utilisateur à dési
    | ------------------------ | ---------------------------------------- |
    | `ACAR_KEYSTORE_BASE64`   | `base64 -w0 acar-release.p12`            |
    | `ACAR_KEYSTORE_PASSWORD` | mot de passe du keystore                 |
-   | `ACAR_KEY_ALIAS`         | `acar`                                   |
    | `ACAR_KEY_PASSWORD`      | mot de passe de la clé (le même en PKCS12) |
+
+   L'alias `acar` n'est pas un secret : il est écrit dans `.github/workflows/release.yml`. En secret, GitHub masquerait chaque « acar » des journaux.
 
 3. Garder une copie chiffrée du keystore et de ses mots de passe hors ligne, puis effacer le fichier en clair.
 
