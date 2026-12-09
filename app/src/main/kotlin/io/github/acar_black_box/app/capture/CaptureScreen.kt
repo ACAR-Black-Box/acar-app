@@ -10,16 +10,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.acar_black_box.app.R
+import kotlin.time.Duration
 import kotlin.time.TimeSource
 
 /**
@@ -71,57 +70,59 @@ fun CaptureScreen(
         when (status) {
             PermissionStatus.Pending -> Unit
             PermissionStatus.Denied -> PermissionsRationale(onOpenSettings = permissions::openSettings)
-            PermissionStatus.Granted -> Capture(state, viewfinder)
+            PermissionStatus.Granted -> CaptureContent(state, viewfinder)
+        }
+    }
+}
+
+/** Viewfinder or black audio screen, with the camera controls laid over it. */
+@Composable
+private fun CaptureContent(state: CaptureState, viewfinder: @Composable (Modifier) -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        when (state.mode) {
+            CaptureMode.Video -> viewfinder(Modifier.fillMaxSize())
+            CaptureMode.Audio -> Icon(
+                painter = painterResource(R.drawable.ic_mic),
+                contentDescription = stringResource(R.string.audio_mode_indicator),
+                tint = Color.White.copy(alpha = 0.6f),
+                modifier = Modifier.align(Alignment.Center).size(32.dp),
+            )
+        }
+        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+            if (state.isRecording) {
+                LaunchedEffect(state) { state.runChronometer() }
+                Chronometer(state.elapsed, Modifier.align(Alignment.TopCenter).padding(top = 16.dp))
+            }
+            // Entry point for the settings to come (#9); it opens nothing yet.
+            IconButton(onClick = {}, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_settings),
+                    contentDescription = stringResource(R.string.settings),
+                    tint = Color.White,
+                )
+            }
+            Column(
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ModeSelector(selected = state.mode, enabled = state.canChangeMode, onSelect = state::selectMode)
+                Spacer(Modifier.height(16.dp))
+                RecordButton(isRecording = state.isRecording, onClick = state::toggleRecording)
+            }
         }
     }
 }
 
 @Composable
-private fun Capture(state: CaptureState, viewfinder: @Composable (Modifier) -> Unit) {
-    when (state.mode) {
-        CaptureMode.Video -> viewfinder(Modifier.fillMaxSize())
-        CaptureMode.Audio -> Icon(
-            painter = painterResource(R.drawable.ic_mic),
-            contentDescription = stringResource(R.string.audio_mode_indicator),
-            tint = Color.White.copy(alpha = 0.6f),
-            modifier = Modifier.fillMaxSize().wrapContentSize(Alignment.Center).size(32.dp),
-        )
-    }
-    Column(
-        modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.Bottom,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        ModeSelector(selected = state.mode, enabled = state.canChangeMode, onSelect = state::selectMode)
-        Spacer(Modifier.height(16.dp))
-        RecordButton(isRecording = state.isRecording, onClick = state::toggleRecording)
-    }
-    // Entry point for the settings to come (#9); it opens nothing yet.
-    IconButton(
-        onClick = {},
-        modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp).wrapContentSize(Alignment.TopEnd),
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_settings),
-            contentDescription = stringResource(R.string.settings),
-            tint = Color.White,
-        )
-    }
-    if (state.isRecording) {
-        LaunchedEffect(state) { state.runChronometer() }
-        Text(
-            text = formatElapsed(state.elapsed),
-            color = Color.White,
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier
-                .fillMaxWidth()
-                .safeDrawingPadding()
-                .padding(top = 16.dp)
-                .wrapContentSize(Alignment.TopCenter)
-                .background(RecordRed, RoundedCornerShape(4.dp))
-                .padding(horizontal = 8.dp, vertical = 2.dp),
-        )
-    }
+private fun Chronometer(elapsed: Duration, modifier: Modifier = Modifier) {
+    Text(
+        text = formatElapsed(elapsed),
+        color = Color.White,
+        style = MaterialTheme.typography.titleMedium,
+        modifier = modifier
+            .background(RecordRed, RoundedCornerShape(4.dp))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    )
 }
 
 /** Red circle when idle, red square while recording, inside a white ring. */
@@ -144,6 +145,7 @@ private fun RecordButton(isRecording: Boolean, onClick: () -> Unit) {
 }
 
 private val RecordRed = Color(0xFFE53935)
+private val SelectedModeYellow = Color(0xFFFFD54F)
 
 @Composable
 private fun ModeSelector(selected: CaptureMode, enabled: Boolean, onSelect: (CaptureMode) -> Unit) {
@@ -154,8 +156,8 @@ private fun ModeSelector(selected: CaptureMode, enabled: Boolean, onSelect: (Cap
         CaptureMode.entries.forEach { mode ->
             val isSelected = mode == selected
             Text(
-                text = stringResource(mode.label),
-                color = (if (isSelected) Color(0xFFFFD54F) else Color.White).copy(alpha = if (enabled) 1f else 0.4f),
+                text = stringResource(mode.labelRes),
+                color = (if (isSelected) SelectedModeYellow else Color.White).copy(alpha = if (enabled) 1f else 0.4f),
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier
@@ -166,13 +168,11 @@ private fun ModeSelector(selected: CaptureMode, enabled: Boolean, onSelect: (Cap
     }
 }
 
-private val CaptureMode.label: Int
+private val CaptureMode.labelRes: Int
     get() = when (this) {
         CaptureMode.Video -> R.string.mode_video
         CaptureMode.Audio -> R.string.mode_audio
     }
-
-
 
 @Composable
 private fun PermissionsRationale(onOpenSettings: () -> Unit) {

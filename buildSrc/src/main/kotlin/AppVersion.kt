@@ -7,7 +7,7 @@ data class AppVersion(val name: String, val code: Int) {
         /** Version of builds made outside a release tag. */
         val DEVELOPMENT = AppVersion(name = "0.0.0-dev", code = 1)
 
-        private val TAG = Regex("""v(\d+)\.(\d+)\.(\d+)""")
+        private val TAG = Regex("""v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)""")
 
         /** Largest versionCode Google Play and Android tooling accept. */
         private const val MAX_VERSION_CODE = 2_100_000_000L
@@ -19,7 +19,7 @@ data class AppVersion(val name: String, val code: Int) {
          */
         fun fromTag(tag: String): AppVersion {
             val (x, y, z) = requireNotNull(TAG.matchEntire(tag)) {
-                "Release tag \"$tag\" must look like vX.Y.Z"
+                "Release tag \"$tag\" must look like vX.Y.Z, without leading zeros"
             }.destructured.toList().map { it.toLongOrNull() ?: Long.MAX_VALUE }
             require(y < 100 && z < 100) {
                 "Release tag \"$tag\": Y and Z must stay between 0 and 99"

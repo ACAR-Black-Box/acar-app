@@ -5,8 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /** Stands in for Android: the test decides what the user answers and what settings hold. */
-class FakePermissionSource(initial: PermissionStatus = PermissionStatus.Pending) : PermissionSource {
-    override var status by mutableStateOf(initial)
+class FakePermissionSource : PermissionSource {
+    override var status by mutableStateOf(PermissionStatus.Pending)
         private set
 
     var requests = 0

@@ -24,4 +24,4 @@ Publier une version : voir [`docs/release.md`](docs/release.md).
 
 ## Licence
 
-[GPL-3.0-or-later](LICENSE).
+ACAR est un logiciel libre : vous pouvez le redistribuer et le modifier selon les termes de la GNU General Public License publiée par la Free Software Foundation, soit la version 3 de la licence, soit (à votre choix) toute version ultérieure (`GPL-3.0-or-later`). Texte complet : [`LICENSE`](LICENSE).

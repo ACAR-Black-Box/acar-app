@@ -36,6 +36,9 @@ fun CameraViewfinder(modifier: Modifier = Modifier) {
             awaitCancellation()
         } catch (e: IllegalArgumentException) {
             Log.w(TAG, "No usable back camera", e)
+        } catch (e: IllegalStateException) {
+            // A black viewfinder beats a crash; the next composition tries again.
+            Log.w(TAG, "Could not bind the camera", e)
         } finally {
             cameraProvider.unbind(preview)
         }

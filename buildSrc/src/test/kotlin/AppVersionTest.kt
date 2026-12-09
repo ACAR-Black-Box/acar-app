@@ -24,6 +24,13 @@ class AppVersionTest {
     }
 
     @Test
+    fun `a tag with leading zeros is rejected, so the release name matches the version name`() {
+        for (tag in listOf("v01.2.3", "v1.02.3", "v1.2.03")) {
+            assertFailsWith<IllegalArgumentException>(tag) { AppVersion.fromTag(tag) }
+        }
+    }
+
+    @Test
     fun `a tag whose minor or patch part reaches 100 is rejected`() {
         for (tag in listOf("v1.100.0", "v1.0.100")) {
             assertFailsWith<IllegalArgumentException>(tag) { AppVersion.fromTag(tag) }

@@ -32,7 +32,7 @@ jobs:
           echo "ACAR_KEYSTORE_PATH=$RUNNER_TEMP/acar-release.p12" >> "$GITHUB_ENV"
 
       # A tag that is not vX.Y.Z (Y and Z between 0 and 99) fails here, before anything is published.
-      - name: Test, check for Google dependencies, build the signed release APK
+      - name: Test, check for Google dependencies, build the debug and signed release APKs
         env:
           ACAR_KEYSTORE_PASSWORD: ${{ secrets.ACAR_KEYSTORE_PASSWORD }}
           ACAR_KEY_ALIAS: ${{ secrets.ACAR_KEY_ALIAS }}
@@ -44,6 +44,7 @@ jobs:
           :app:testDebugUnitTest
           :app:verifyNoGoogleServices
           :app:lintDebug
+          :app:assembleDebug
           :app:assembleRelease
 
       - name: Check that the APK is signed by the project certificate only
