@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- android:allowBackup="false" already disables backup on Android 8 to 11, where
+         fullBackupContent would apply; dataExtractionRules covers Android 12+. -->
+    <issue id="DataExtractionRules" severity="ignore" />
+</lint>
