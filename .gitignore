@@ -1,0 +1,20 @@
+# Gradle
+.gradle/
+build/
+.kotlin/
+local.properties
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing material never lives in the repository
+*.jks
+*.keystore
+*.p12
+keystore.properties
+
+.DS_Store

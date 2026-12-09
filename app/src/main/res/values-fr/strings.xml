@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="permissions_title">Caméra et micro nécessaires</string>
+    <string name="permissions_rationale">ACAR a besoin de la caméra et du micro pour filmer et enregistrer le son. Autorisez-les dans les réglages de l’app, puis revenez.</string>
+    <string name="permissions_open_settings">Ouvrir les réglages</string>
+
+    <string name="mode_video">Vidéo</string>
+    <string name="mode_audio">Audio</string>
+    <string name="audio_mode_indicator">Mode Audio</string>
+
+    <string name="record_start">Démarrer l’enregistrement</string>
+    <string name="record_stop">Arrêter l’enregistrement</string>
+
+    <string name="settings">Réglages</string>
+</resources>
