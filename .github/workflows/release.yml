@@ -35,7 +35,8 @@ jobs:
       - name: Test, check for Google dependencies, build the debug and signed release APKs
         env:
           ACAR_KEYSTORE_PASSWORD: ${{ secrets.ACAR_KEYSTORE_PASSWORD }}
-          ACAR_KEY_ALIAS: ${{ secrets.ACAR_KEY_ALIAS }}
+          # Not a secret: as one, GitHub would mask every "acar" in the logs.
+          ACAR_KEY_ALIAS: acar
           ACAR_KEY_PASSWORD: ${{ secrets.ACAR_KEY_PASSWORD }}
         run: >
           ./gradlew
