@@ -38,6 +38,7 @@ internal class CameraRenderer {
 
     private var viewfinder: Output? = null
     private var encoder: Output? = null
+    private var encoderSurface: Surface? = null
     private var encoderFrames: ((timestampNs: Long) -> Unit)? = null
     private var cameraBufferSize: Size? = null
 
@@ -82,13 +83,21 @@ internal class CameraRenderer {
      * renderer thread before each frame, with its timestamp on the [System.nanoTime] clock.
      */
     fun attachEncoder(surface: Surface, width: Int, height: Int, onFrame: (timestampNs: Long) -> Unit) = runAndWait {
+        encoder?.let { egl.release(it.eglSurface) }
         encoder = Output(egl.windowSurface(surface), width, height)
+        encoderSurface = surface
         encoderFrames = onFrame
     }
 
-    fun detachEncoder() = runAndWait {
+    /**
+     * Stops drawing into [surface]. Does nothing if another encoder was attached since: a new
+     * Recording may start before the last one has finished.
+     */
+    fun detachEncoder(surface: Surface) = runAndWait {
+        if (encoderSurface !== surface) return@runAndWait
         encoder?.let { egl.release(it.eglSurface) }
         encoder = null
+        encoderSurface = null
         encoderFrames = null
     }
 

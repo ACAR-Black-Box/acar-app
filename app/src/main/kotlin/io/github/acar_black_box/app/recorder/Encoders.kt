@@ -13,6 +13,7 @@ import android.util.Log
 import android.util.Size
 import android.view.Surface
 import io.github.acar_black_box.app.recording.EncodedSample
+import io.github.acar_black_box.app.recording.SegmentWriter.Companion.SEGMENT_DURATION_US
 import io.github.acar_black_box.app.recording.TrackFormat
 
 /** Where encoded samples go, and where a failing encoder says so. Both are called from encoder threads. */
@@ -25,11 +26,23 @@ internal interface EncoderListener {
 /**
  * H.264 encoder fed through a surface: 720p, 30 images per second, about 2 Mb/s, a key frame
  * every 2 seconds.
+ *
+ * The key frames come from [onFrame], on the camera's timestamps. The encoder's own interval would
+ * count frames instead, and its schedule does not restart on a requested key frame: it would add
+ * a second key frame out of step with the first. It is kept long, only in case an encoder
+ * ignores the requests.
  */
 internal class VideoEncoder(val size: Size, private val listener: EncoderListener) {
     private val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
     val inputSurface: Surface
-    private var lastKeyFrameRequestNs: Long? = null
+
+    /**
+     * Timestamp, in µs, of the last key frame where a Segment starts: the first one, then the first
+     * one at least 2 seconds later, and so on, as the Segment writer cuts. Set on the drain thread.
+     */
+    @Volatile
+    private var lastCutUs: Long? = null
+    private var lastRequestNs: Long? = null
     private val drain: Thread
 
     init {
@@ -37,26 +50,41 @@ internal class VideoEncoder(val size: Size, private val listener: EncoderListene
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE)
             setInteger(MediaFormat.KEY_FRAME_RATE, FRAME_RATE)
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, KEY_FRAME_INTERVAL_S)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, FALLBACK_KEY_FRAME_INTERVAL_S)
         }
         codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         inputSurface = codec.createInputSurface()
         codec.start()
-        drain = drainThread("VideoEncoder", codec, listener) { output ->
+        val keyFrames = object : EncoderListener by listener {
+            override fun onSample(sample: EncodedSample) {
+                val lastCut = lastCutUs
+                if (sample.isKeyFrame && (lastCut == null || sample.presentationTimeUs - lastCut >= SEGMENT_DURATION_US)) {
+                    lastCutUs = sample.presentationTimeUs
+                }
+                listener.onSample(sample)
+            }
+        }
+        drain = drainThread("VideoEncoder", codec, keyFrames) { output ->
             TrackFormat.Video(size.width, size.height, output.codecConfig())
         }
     }
 
     /**
-     * Called before each frame reaches [inputSurface]. Asks for a key frame as soon as 2 seconds
-     * have passed since the last one, so that every Segment can start on time.
+     * Called before each frame reaches [inputSurface], with the timestamp the frame will carry. Asks
+     * for a key frame once 2 seconds have passed since the last Segment start, counted on the key
+     * frames the encoder produced, not on the requests: a key frame lands a few frames after its
+     * request, by a varying delay, and one that came a little under 2 seconds after the last cut
+     * would not start a Segment, making a 4-second one.
      */
     fun onFrame(timestampNs: Long) {
-        val last = lastKeyFrameRequestNs
-        if (last == null || timestampNs - last >= KEY_FRAME_INTERVAL_S * 1_000_000_000L) {
-            lastKeyFrameRequestNs = timestampNs
-            codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
-        }
+        val lastCutNs = lastCutUs?.times(1_000) ?: return // The first frame is a key frame.
+        if (timestampNs - lastCutNs < SEGMENT_DURATION_US * 1_000) return
+        // Asked again if the last request went unanswered: an encoder may refuse one that comes
+        // just after a key frame of its own.
+        val lastRequest = lastRequestNs
+        if (lastRequest != null && lastRequest > lastCutNs && timestampNs - lastRequest < REQUEST_RETRY_NS) return
+        lastRequestNs = timestampNs
+        codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
     }
 
     /** Ends the stream, waits until every sample was handed out, and frees the encoder. */
@@ -70,7 +98,8 @@ internal class VideoEncoder(val size: Size, private val listener: EncoderListene
     companion object {
         const val BIT_RATE = 2_000_000
         const val FRAME_RATE = 30
-        const val KEY_FRAME_INTERVAL_S = 2
+        private const val FALLBACK_KEY_FRAME_INTERVAL_S = 10
+        private const val REQUEST_RETRY_NS = 250_000_000L
 
         /** The encoded size for camera images of [camera]: at most 1280x720, same proportions. */
         fun sizeFor(camera: Size): Size {

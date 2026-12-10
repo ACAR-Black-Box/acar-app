@@ -215,16 +215,15 @@ class RecordingService : LifecycleService(), RecordingControl {
 
         val recording = ActiveRecording()
         active = recording
-        recording.onWriterThread { writer = segments.start(mode, rotationDegrees, startedAt) }
-        try {
-            val video = VideoEncoder(VideoEncoder.sizeFor(cameraSize), recording)
-            recording.video = video
-            renderer.attachEncoder(video.inputSurface, video.size.width, video.size.height, video::onFrame)
-            recording.audio = AudioEncoder.open(recording)
-        } catch (e: Exception) {
-            recording.onFailure(e)
-        }
         state = RecordingState.Recording(mode, startedMark)
+        // Creating the encoders and opening the microphone can take a while: not on the main thread.
+        recording.onWriterThread {
+            writer = segments.start(mode, rotationDegrees, startedAt)
+            val encoder = VideoEncoder(VideoEncoder.sizeFor(cameraSize), this)
+            video = encoder
+            renderer.attachEncoder(encoder.inputSurface, encoder.size.width, encoder.size.height, encoder::onFrame)
+            audio = AudioEncoder.open(this)
+        }
     }
 
     override fun stop() = stop(StopReason.User)
@@ -234,12 +233,16 @@ class RecordingService : LifecycleService(), RecordingControl {
         active = null
         state = RecordingState.Stopped(reason)
         lastStop = reason
-        renderer.detachEncoder()
         Thread(finish(recording, reason), "RecordingStop").start()
     }
 
-    /** Drains both encoders, writes the last Segment and the end, then leaves the foreground. */
+    /**
+     * Waits until the Recording's encoders are set up, detaches them from the camera, drains them,
+     * writes the last Segment and the end, then leaves the foreground.
+     */
     private fun finish(recording: ActiveRecording, reason: StopReason) = Runnable {
+        writerThread.submit {}.get() // The encoders are created there: see start().
+        recording.video?.let { renderer.detachEncoder(it.inputSurface) }
         runCatching { recording.video?.stop() }.onFailure { Log.w(TAG, "Video encoder did not stop cleanly", it) }
         runCatching { recording.audio?.stop() }.onFailure { Log.w(TAG, "Audio encoder did not stop cleanly", it) }
         writerThread.submit { recording.finishWriter() }.get()
@@ -253,7 +256,10 @@ class RecordingService : LifecycleService(), RecordingControl {
         }
     }
 
-    /** One Recording: its encoders feed its [writer], which only the writer thread touches. */
+    /**
+     * One Recording: its encoders feed its [writer]. The writer thread sets all three; [finish] reads
+     * the encoders only after waiting for that thread.
+     */
     private inner class ActiveRecording : EncoderListener {
         var video: VideoEncoder? = null
         var audio: AudioEncoder? = null
