@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  DefaultIcon (Icône d'origine). To install the final icon, replace only its two layers:
-  drawable/ic_launcher_foreground.xml and drawable/ic_launcher_monochrome.xml.
+  DefaultIcon (Icône d'origine): the beacon camera. Its sources are in design/icone/; to change it,
+  replace only its two layers, drawable/ic_launcher_foreground.xml and
+  drawable/ic_launcher_monochrome.xml, and the colour in values/ic_launcher_background.xml.
 -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background" />

@@ -19,7 +19,7 @@ Pile : Kotlin, Jetpack Compose, CameraX, MediaCodec, media3-muxer, Tink. Modules
 ./gradlew :app:assembleDebug                       # APK de debug
 ```
 
-L'icône d'origine provisoire se remplace en changeant seulement ses deux calques : `app/src/main/res/drawable/ic_launcher_foreground.xml` et `ic_launcher_monochrome.xml` (fond : `values/ic_launcher_background.xml`).
+L'icône d'origine (gyrophare sur un appareil photo) a ses sources SVG dans [`design/icone/`](design/icone/LISEZMOI.md). Dans l'app, elle tient en deux calques, `app/src/main/res/drawable/ic_launcher_foreground.xml` et `ic_launcher_monochrome.xml`, et une couleur de fond, `values/ic_launcher_background.xml`.
 
 Format des Segments, partagé avec le serveur : [`docs/segment-format.md`](docs/segment-format.md). Vérifier un Enregistrement filmé sur un téléphone : [`docs/verifier-un-enregistrement.md`](docs/verifier-un-enregistrement.md).
 
