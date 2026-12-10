@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Background layer of the provisional DefaultIcon (Icône d'origine): dark red. -->
-    <color name="ic_launcher_background">#7A1010</color>
+    <!-- Background layer of the DefaultIcon (Icône d'origine): light grey-blue. -->
+    <color name="ic_launcher_background">#F4F6FA</color>
 </resources>
