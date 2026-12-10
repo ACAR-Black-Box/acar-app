@@ -1,0 +1,36 @@
+# Format d'un Segment et du dossier des Enregistrements
+
+Partagé avec le serveur (acar-server#9 et #10). Le code de référence est dans le module `recording-format` (`SegmentHeader`, `HpkeSegmentSealer`, `SegmentQueue`). Décision : [ADR 0002](adr/0002-segments-chiffres-pour-le-serveur.md).
+
+## Fichier Segment
+
+Un fichier Segment est un en-tête en clair suivi du chiffré HPKE :
+
+| Octets | Champ | Contenu |
+| ------ | ----- | ------- |
+| 0–3 | magique | `ACAR` en ASCII |
+| 4 | version du format | `1` |
+| 5–20 | Enregistrement | UUID tiré par le téléphone, 16 octets gros-boutistes |
+| 21–24 | numéro | entier non signé gros-boutiste, à partir de 0 |
+| 25–32 | heure de début de capture | millisecondes depuis l'époque Unix, selon l'horloge du téléphone, entier signé gros-boutiste |
+| 33 | mode | `0` Vidéo, `1` Audio |
+| 34–65 | clé encapsulée HPKE | 32 octets (X25519) |
+| 66– | chiffré HPKE | le MP4 du Segment, suivi du tag AES-GCM de 16 octets |
+
+- HPKE (RFC 9180), mode base, suite DHKEM(X25519, HKDF-SHA256) / HKDF-SHA256 / AES-256-GCM, un contexte par Segment.
+- `info` = les 34 octets de l'en-tête ; données associées (`aad`) vides. Modifier un seul octet de l'en-tête rend le Segment impossible à ouvrir.
+- Le contenu clair est un MP4 complet et autonome : une piste H.264 qui commence sur une image clé, une piste AAC si le son existe, la rotation de l'Enregistrement dans la matrice de la piste vidéo.
+- Le SHA-256 du Segment est calculé sur le fichier entier, tel qu'il est envoyé.
+- Un Segment commence sur la première image clé passé 2 s ; le son y est coupé pile à l'horodatage de cette image clé : une trame AAC qui commence avant reste dans le Segment précédent, celle qui commence à cet instant ou après ouvre le suivant. Les Segments d'un Enregistrement se recollent ainsi sans trou ni décalage (`ffmpeg -f concat -c copy`). Dans un MP4, le décalage du son par rapport à l'image s'exprime au 1/10 000 s près.
+
+Côté Go : `crypto/hpke`, `info` = en-tête, `aad` vide.
+
+## Dossier des Enregistrements
+
+Dans le stockage privé de l'app : `files/recordings/<Enregistrement>/`. Le dossier est la seule source de vérité de la file d'envoi.
+
+- `start` : `recording=<UUID>`, `mode=Video|Audio`, `startedAt=<ms Unix>`, une clé par ligne.
+- `NNNNNN-<sha256>.segment` : le Segment numéro `NNNNNN`, nommé d'après son SHA-256 en hexadécimal.
+- `end` : `status=Finished|Interrupted` (**terminé** ou **interrompu**), `segments=<nombre de Segments>`.
+
+Chaque fichier est écrit sous un nom temporaire en `.tmp`, synchronisé sur le disque, puis renommé : un fichier sous son nom définitif est toujours complet. Au lancement, les `.tmp` sont jetés et tout Enregistrement sans `end` est clos comme interrompu.

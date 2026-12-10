@@ -1,17 +1,34 @@
 package io.github.acar_black_box.app.capture
 
-/** Whether the app may use the camera and the microphone. */
+/** Whether the app may use the camera and the microphone; Pending until the user was asked once. */
 enum class PermissionStatus { Pending, Granted, Denied }
 
 /**
- * Where the capture screen learns whether it may use the camera and the microphone, and how it
- * asks for them. [status] is observable: Compose recomposes when it changes.
+ * Whether the app may show its notification. Granted below Android 13, where no permission exists.
+ */
+enum class NotificationStatus {
+    Granted,
+
+    /** Refused, or not asked yet: Android will still ask. */
+    Denied,
+
+    /** Refused twice: Android no longer asks, only its settings can grant it. */
+    DeniedForGood,
+}
+
+/**
+ * Where the capture screen learns what it may use, and how it asks for it. [status] and
+ * [notifications] are observable: Compose recomposes when they change.
  */
 interface PermissionSource {
     val status: PermissionStatus
+    val notifications: NotificationStatus
 
-    /** Asks Android for the camera and the microphone together. */
-    fun requestCameraAndMicrophone()
+    /** Asks Android for the camera, the microphone and the notifications, one after the other. */
+    fun requestAll()
+
+    /** Asks Android for the notifications again. */
+    fun requestNotifications()
 
     /** Reads the permissions again, for instance when the user comes back from Android settings. */
     fun refresh()

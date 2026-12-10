@@ -8,10 +8,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import io.github.acar_black_box.app.capture.CameraViewfinder
 import io.github.acar_black_box.app.capture.CaptureScreen
 import io.github.acar_black_box.app.capture.rememberSystemPermissionSource
-import kotlin.time.TimeSource
+import io.github.acar_black_box.app.recorder.ServiceViewfinder
+import io.github.acar_black_box.app.recorder.rememberRecordingConnection
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -23,10 +23,11 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
+                val recording = rememberRecordingConnection()
                 CaptureScreen(
                     permissions = rememberSystemPermissionSource(),
-                    clock = TimeSource.Monotonic,
-                    viewfinder = { modifier -> CameraViewfinder(modifier) },
+                    recording = recording,
+                    viewfinder = { modifier -> ServiceViewfinder(recording, modifier) },
                 )
             }
         }

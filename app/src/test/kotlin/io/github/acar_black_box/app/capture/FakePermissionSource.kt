@@ -8,15 +8,24 @@ import androidx.compose.runtime.setValue
 class FakePermissionSource : PermissionSource {
     override var status by mutableStateOf(PermissionStatus.Pending)
         private set
+    override var notifications by mutableStateOf(NotificationStatus.Denied)
+        private set
 
     var requests = 0
+        private set
+    var notificationRequests = 0
         private set
     var settingsOpened = false
         private set
     private var grantedInSettings = false
+    private var notificationRefusals = 0
 
-    override fun requestCameraAndMicrophone() {
+    override fun requestAll() {
         requests++
+    }
+
+    override fun requestNotifications() {
+        notificationRequests++
     }
 
     override fun refresh() {
@@ -27,9 +36,19 @@ class FakePermissionSource : PermissionSource {
         settingsOpened = true
     }
 
-    /** The user answers the system dialog. */
+    /** The user answers the system dialog for the camera and the microphone. */
     fun answer(granted: Boolean) {
         status = if (granted) PermissionStatus.Granted else PermissionStatus.Denied
+    }
+
+    /** The user answers the system dialog for notifications; after two refusals, Android stops asking. */
+    fun answerNotifications(granted: Boolean) {
+        if (!granted) notificationRefusals++
+        notifications = when {
+            granted -> NotificationStatus.Granted
+            notificationRefusals >= 2 -> NotificationStatus.DeniedForGood
+            else -> NotificationStatus.Denied
+        }
     }
 
     /** The user grants both permissions from Android settings, outside the app. */

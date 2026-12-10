@@ -27,6 +27,7 @@ jobs:
           ./gradlew
           :buildSrc:test
           :app:testDebugUnitTest
+          :tools:build
           :app:verifyNoGoogleServices
           :app:lintDebug
           :app:assembleDebug

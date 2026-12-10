@@ -21,3 +21,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "acar-app"
 include(":app")
+include(":recording-format")
+include(":tools")
