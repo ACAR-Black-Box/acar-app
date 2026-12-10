@@ -1,6 +1,6 @@
 # ACAR (app)
 
-L'app Android d'ACAR : elle filme ou enregistre le son et confie chaque morceau à un serveur auto-hébergé, pour que l'enregistrement survive à la perte du téléphone. Les termes sont en français ; le nom utilisé dans le code est indiqué entre parenthèses.
+L'app Android d'ACAR : elle filme ou enregistre le son et confie chaque **Segment** à un serveur auto-hébergé, pour que l'enregistrement survive à la perte du téléphone. Les termes sont en français ; le nom utilisé dans le code est indiqué entre parenthèses.
 
 ## Langage
 
@@ -19,3 +19,15 @@ _À éviter_ : déguisement, skin, thème
 **Mode** (`CaptureMode`) :
 Ce que l'app capte : **Vidéo** (image et son) ou **Audio** (son seul, écran noir). L'utilisateur choisit le mode avant d'enregistrer.
 _À éviter_ : type d'enregistrement, format
+
+**Enregistrement** (`Recording`) :
+Tout ce qui est capté entre l'appui sur « enregistrer » et l'arrêt. Il finit **terminé** quand l'utilisateur l'arrête (ou que l'app l'arrête proprement, faute de place), ou **interrompu** quand il est coupé net (app tuée, téléphone éteint ou arraché), ce que l'app constate au lancement suivant.
+_À éviter_ : session, session d'enregistrement, capture, prise
+
+**Segment** (`Segment`) :
+Un court morceau d'un **Enregistrement**, numéroté à partir de 0, lisible seul une fois déchiffré. C'est l'unité qu'on chiffre, qu'on garde sur le téléphone et qu'on envoie.
+_À éviter_ : morceau, chunk, fragment, bloc
+
+**Appairage** (`Pairing`) :
+Le lien établi entre l'app et un serveur en scannant le QR code de ce serveur ; il donne au téléphone de quoi chiffrer ses **Segments** pour ce serveur et les lui envoyer. Sans Appairage, l'app n'enregistre pas. Se désappairer efface les **Segments** pas encore envoyés, que plus personne ne pourrait envoyer.
+_À éviter_ : connexion, connecté, lier, associer
