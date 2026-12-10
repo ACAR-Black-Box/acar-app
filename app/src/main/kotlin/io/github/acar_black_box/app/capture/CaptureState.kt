@@ -6,43 +6,85 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import io.github.acar_black_box.app.recording.CaptureMode
+import io.github.acar_black_box.app.recording.StopReason
 import kotlinx.coroutines.delay
 import kotlin.time.Duration
 import kotlin.time.TimeMark
-import kotlin.time.TimeSource
 
 /** State of the capture screen: what the user sees and may do next. */
 @Stable
 class CaptureState(
     private val permissions: PermissionSource,
-    private val clock: TimeSource,
+    private val recording: RecordingControl,
 ) {
     val permissionStatus: PermissionStatus get() = permissions.status
 
-    var mode by mutableStateOf(CaptureMode.Video)
-        private set
+    private var selectedMode by mutableStateOf(CaptureMode.Video)
 
-    var isRecording by mutableStateOf(false)
-        private set
+    /** The running Recording's mode, or the one chosen for the next. */
+    val mode: CaptureMode get() = (recording.state as? RecordingState.Recording)?.mode ?: selectedMode
 
-    /** Time since recording started; zero when not recording. */
+    val isRecording: Boolean get() = recording.state is RecordingState.Recording
+
+    /** When the running Recording started; null when not recording. */
+    val startedAt: TimeMark? get() = (recording.state as? RecordingState.Recording)?.startedAt
+
+    /** Time since the Recording started; zero when not recording. */
     var elapsed by mutableStateOf(Duration.ZERO)
         private set
-
-    private var startedAt: TimeMark? = null
 
     /** Switching mode during a recording would cut what is being captured. */
     val canChangeMode: Boolean get() = !isRecording
 
+    /** Sound-only recording does not exist yet (#11): never pretend to record. */
+    val canRecord: Boolean get() = isRecording || mode == CaptureMode.Video
+
+    /** Why the last Recording stopped, when the user did not stop it. */
+    val stopMessage: StopReason?
+        get() = (recording.state as? RecordingState.Stopped)?.reason?.takeIf { it != StopReason.User }
+
+    /**
+     * The user chose Audio without notifications: the screen explains why they are needed. In Audio,
+     * black screen and phone in a pocket, the notification is the only sign that it records.
+     */
+    var isExplainingAudio by mutableStateOf(false)
+        private set
+
+    /** Android will no longer ask for notifications: only its settings can grant them. */
+    val notificationsDeniedForGood: Boolean get() = permissions.notifications == NotificationStatus.DeniedForGood
+
     fun selectMode(mode: CaptureMode) {
-        if (canChangeMode) this.mode = mode
+        if (!canChangeMode) return
+        if (mode == CaptureMode.Audio && permissions.notifications != NotificationStatus.Granted) {
+            isExplainingAudio = true
+        } else {
+            selectedMode = mode
+        }
     }
 
-    /** Nothing is written yet: recording only switches the display and runs the chronometer. */
+    /** From the Audio explanation: asks Android again, or opens its settings once it no longer asks. */
+    fun allowNotifications() {
+        if (notificationsDeniedForGood) permissions.openSettings() else permissions.requestNotifications()
+    }
+
+    fun cancelAudio() {
+        isExplainingAudio = false
+    }
+
+    /** Switches to Audio once the notifications the user was asked for are granted. */
+    fun onNotificationsChanged() {
+        if (isExplainingAudio && permissions.notifications == NotificationStatus.Granted) {
+            isExplainingAudio = false
+            selectedMode = CaptureMode.Audio
+        }
+    }
+
     fun toggleRecording() {
-        startedAt = if (isRecording) null else clock.markNow()
-        elapsed = Duration.ZERO
-        isRecording = !isRecording
+        when {
+            isRecording -> recording.stop()
+            canRecord -> recording.start(mode)
+        }
     }
 
     /** Keeps [elapsed] up to date while recording, waking once per displayed second. */
@@ -55,8 +97,8 @@ class CaptureState(
 }
 
 @Composable
-fun rememberCaptureState(permissions: PermissionSource, clock: TimeSource): CaptureState =
-    remember(permissions, clock) { CaptureState(permissions, clock) }
+fun rememberCaptureState(permissions: PermissionSource, recording: RecordingControl): CaptureState =
+    remember(permissions, recording) { CaptureState(permissions, recording) }
 
 /** Chronometer text: `mm:ss`, then `h:mm:ss` past one hour. */
 internal fun formatElapsed(elapsed: Duration): String = elapsed.toComponents { hours, minutes, seconds, _ ->

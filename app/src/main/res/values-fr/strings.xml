@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="permissions_intro_title">Avant de commencer</string>
+    <string name="permissions_intro_camera">Caméra : pour filmer.</string>
+    <string name="permissions_intro_microphone">Micro : pour enregistrer le son.</string>
+    <string name="permissions_intro_notifications">Notifications : pour montrer qu’un enregistrement est en cours, même écran éteint.</string>
+    <string name="permissions_intro_continue">Continuer</string>
+
     <string name="permissions_title">Caméra et micro nécessaires</string>
     <string name="permissions_rationale">ACAR a besoin de la caméra et du micro pour filmer et enregistrer le son. Autorisez-les dans les réglages de l’app, puis revenez.</string>
     <string name="permissions_open_settings">Ouvrir les réglages</string>
@@ -12,4 +18,15 @@
     <string name="record_stop">Arrêter l’enregistrement</string>
 
     <string name="settings">Réglages</string>
+
+    <string name="audio_needs_notifications">En mode Audio, l’écran reste noir : la notification est le seul signe que l’enregistrement tourne. Autorisez les notifications pour utiliser l’Audio.</string>
+    <string name="allow_notifications">Autoriser les notifications</string>
+    <string name="cancel">Annuler</string>
+
+    <string name="recording_stopped_low_storage">Enregistrement arrêté : le téléphone est presque plein. Tout ce qui a été enregistré est gardé.</string>
+    <string name="recording_stopped_failure">Enregistrement arrêté : la caméra ou l’encodage a lâché. Tout ce qui a été enregistré est gardé.</string>
+
+    <string name="notification_channel">Enregistrement</string>
+    <string name="notification_title">Enregistrement en cours</string>
+    <string name="notification_stop">Arrêter</string>
 </resources>

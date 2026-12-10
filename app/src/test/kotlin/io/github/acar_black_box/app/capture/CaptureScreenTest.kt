@@ -18,6 +18,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.acar_black_box.app.recording.CaptureMode
+import io.github.acar_black_box.app.recording.StopReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -36,22 +38,30 @@ class CaptureScreenTest {
 
     private val permissions = FakePermissionSource()
     private val clock = TestTimeSource()
+    private val recording = FakeRecordingControl(clock)
 
     private fun showCaptureScreen() {
         compose.setContent {
             CaptureScreen(
                 permissions = permissions,
-                clock = clock,
+                recording = recording,
                 viewfinder = { modifier -> Box(modifier.testTag(VIEWFINDER)) },
             )
         }
     }
 
     @Test
-    fun `on first launch it asks for the camera and the microphone`() {
+    fun `on first launch it explains the camera, the microphone and the notifications before asking Android`() {
         showCaptureScreen()
 
+        compose.onNodeWithText("Camera", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Microphone", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Notifications", substring = true).assertIsDisplayed()
         compose.waitForIdle()
+        assertEquals(0, permissions.requests)
+
+        compose.onNodeWithText("Continue").performClick()
+
         assertEquals(1, permissions.requests)
     }
 
@@ -79,6 +89,16 @@ class CaptureScreenTest {
     }
 
     @Test
+    fun `without notifications, the user can still film in Video`() {
+        showCaptureScreenWithPermissions(notifications = NotificationStatus.Denied)
+
+        compose.onNodeWithTag(VIEWFINDER).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Start recording").assertIsEnabled().performClick()
+
+        assertEquals(listOf(CaptureMode.Video), recording.starts)
+    }
+
+    @Test
     fun `audio mode replaces the viewfinder with a black screen and a microphone icon`() {
         showCaptureScreenWithPermissions()
         compose.onNodeWithTag(VIEWFINDER).assertIsDisplayed()
@@ -95,12 +115,73 @@ class CaptureScreenTest {
     }
 
     @Test
-    fun `the record button starts a chronometer that follows the clock, and a second press stops it`() {
+    fun `without notifications, choosing Audio explains why they are needed and asks Android again`() {
+        showCaptureScreenWithPermissions(notifications = NotificationStatus.Denied)
+
+        compose.onNodeWithText("Audio").performClick()
+
+        compose.onNodeWithText("the notification is the only sign", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag(VIEWFINDER).assertIsDisplayed()
+        compose.onNodeWithText("Allow notifications").performClick()
+        assertEquals(1, permissions.notificationRequests)
+
+        permissions.answerNotifications(granted = true)
+
+        compose.onNodeWithContentDescription("Audio mode").assertIsDisplayed()
+        compose.onNodeWithText("the notification is the only sign", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `without notifications, the user may give up on Audio and stay in Video`() {
+        showCaptureScreenWithPermissions(notifications = NotificationStatus.Denied)
+        compose.onNodeWithText("Audio").performClick()
+
+        compose.onNodeWithText("Cancel").performClick()
+
+        compose.onNodeWithText("the notification is the only sign", substring = true).assertDoesNotExist()
+        compose.onNodeWithTag(VIEWFINDER).assertIsDisplayed()
+        assertEquals(0, permissions.notificationRequests)
+    }
+
+    @Test
+    fun `once Android no longer asks, choosing Audio explains why then opens Android settings`() {
+        showCaptureScreenWithPermissions(notifications = NotificationStatus.DeniedForGood)
+
+        compose.onNodeWithText("Audio").performClick()
+
+        compose.onNodeWithText("the notification is the only sign", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Open settings").performClick()
+        assertTrue(permissions.settingsOpened)
+        assertEquals(0, permissions.notificationRequests)
+    }
+
+    @Test
+    fun `the record button stays disabled in Audio, until sound-only recording exists`() {
+        showCaptureScreenWithPermissions()
+
+        compose.onNodeWithText("Audio").performClick()
+
+        compose.onNodeWithContentDescription("Start recording").assertIsNotEnabled().performClick()
+        assertEquals(emptyList<CaptureMode>(), recording.starts)
+    }
+
+    @Test
+    fun `the record button starts a Recording, and a second press stops it`() {
         showCaptureScreenWithPermissions()
 
         compose.onNodeWithContentDescription("Start recording").performClick()
 
-        compose.onNodeWithContentDescription("Stop recording").assertIsDisplayed()
+        assertEquals(listOf(CaptureMode.Video), recording.starts)
+        compose.onNodeWithContentDescription("Stop recording").assertIsDisplayed().performClick()
+        assertEquals(1, recording.stops)
+        compose.onNodeWithContentDescription("Start recording").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the chronometer follows the start of the Recording as the recorder reports it`() {
+        showCaptureScreenWithPermissions()
+
+        compose.onNodeWithContentDescription("Start recording").performClick()
         compose.onNodeWithText("00:00").assertIsDisplayed()
 
         timePasses(3.seconds)
@@ -110,9 +191,19 @@ class CaptureScreenTest {
         compose.onNodeWithText("01:05").assertIsDisplayed()
 
         compose.onNodeWithContentDescription("Stop recording").performClick()
-
-        compose.onNodeWithContentDescription("Start recording").assertIsDisplayed()
         compose.onNodeWithText("01:05").assertDoesNotExist()
+    }
+
+    @Test
+    fun `reopening the app during a Recording shows that Recording, chronometer up to date`() {
+        permissions.answer(granted = true)
+        recording.startedElsewhere(CaptureMode.Video, ago = 65.seconds)
+
+        showCaptureScreen()
+
+        compose.onNodeWithText("01:05").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Stop recording").assertIsDisplayed()
+        compose.onNodeWithTag(VIEWFINDER).assertIsDisplayed()
     }
 
     @Test
@@ -129,6 +220,29 @@ class CaptureScreenTest {
     }
 
     @Test
+    fun `when storage runs low, the screen says why the Recording stopped`() {
+        showCaptureScreenWithPermissions()
+        compose.onNodeWithContentDescription("Start recording").performClick()
+
+        recording.stoppedBy(StopReason.LowStorage)
+
+        compose.onNodeWithText("the phone is almost full", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Start recording").assertIsDisplayed()
+    }
+
+    @Test
+    fun `when the camera or an encoder fails, the screen says why the Recording stopped`() {
+        showCaptureScreenWithPermissions()
+        compose.onNodeWithContentDescription("Start recording").performClick()
+
+        recording.stoppedBy(StopReason.Failure)
+
+        compose.onNodeWithText("the camera or the encoder failed", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Start recording").performClick()
+        compose.onNodeWithText("the camera or the encoder failed", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `a settings gear is on the viewfinder screen, like in any camera app`() {
         showCaptureScreenWithPermissions()
 
@@ -136,17 +250,23 @@ class CaptureScreenTest {
     }
 
     @Test
-    fun `nothing on the viewfinder screen mentions a server, sending or pairing`() {
-        showCaptureScreenWithPermissions()
+    fun `nothing on the screen mentions a server, sending or pairing`() {
+        showCaptureScreen()
         val seen = mutableSetOf<String>()
 
         seen += everythingOnScreen()
+        permissions.answer(granted = true)
+        permissions.answerNotifications(granted = false)
+        seen += everythingOnScreen()
         compose.onNodeWithContentDescription("Start recording").performClick()
         seen += everythingOnScreen()
-        compose.onNodeWithContentDescription("Stop recording").performClick()
+        recording.stoppedBy(StopReason.LowStorage)
+        seen += everythingOnScreen()
+        recording.stoppedBy(StopReason.Failure)
+        seen += everythingOnScreen()
         compose.onNodeWithText("Audio").performClick()
         seen += everythingOnScreen()
-        compose.onNodeWithContentDescription("Start recording").performClick()
+        permissions.answerNotifications(granted = true)
         seen += everythingOnScreen()
 
         assertTrue("the screen shows nothing to check", seen.isNotEmpty())
@@ -157,8 +277,10 @@ class CaptureScreenTest {
     @Test
     @Config(qualifiers = "fr")
     fun `on a phone in French, the screen speaks French`() {
-        showCaptureScreenWithPermissions()
+        showCaptureScreen()
+        compose.onNodeWithText("Continuer").assertIsDisplayed()
 
+        permissions.answer(granted = true)
         compose.onNodeWithText("Vidéo").assertIsDisplayed()
         compose.onNodeWithContentDescription("Démarrer l’enregistrement").assertIsDisplayed()
         compose.onNodeWithContentDescription("Réglages").assertIsDisplayed()
@@ -194,8 +316,10 @@ class CaptureScreenTest {
         compose.mainClock.advanceTimeBy(duration.inWholeMilliseconds)
     }
 
-    private fun showCaptureScreenWithPermissions() {
+    private fun showCaptureScreenWithPermissions(notifications: NotificationStatus = NotificationStatus.Granted) {
         permissions.answer(granted = true)
+        permissions.answerNotifications(granted = notifications == NotificationStatus.Granted)
+        if (notifications == NotificationStatus.DeniedForGood) permissions.answerNotifications(granted = false)
         showCaptureScreen()
     }
 

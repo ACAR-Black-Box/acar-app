@@ -1,66 +1,103 @@
 package io.github.acar_black_box.app.capture
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
-import androidx.activity.compose.ManagedActivityResultLauncher
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.setValue
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 
-private val CAMERA_AND_MICROPHONE = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-
-/** The real Android permissions, asked through the system dialog. */
+/** The real Android permissions, asked through the system dialogs. */
 @Composable
 fun rememberSystemPermissionSource(): PermissionSource {
-    val context = LocalContext.current
-    // Saved so that recreating the activity after a refusal shows the explanation, not the dialog again.
-    val status = rememberSaveable { mutableStateOf(context.cameraAndMicrophoneStatus(otherwise = PermissionStatus.Pending)) }
-    // Registered through Compose so the answer still arrives if the activity is recreated meanwhile.
-    val launcher = rememberLauncherForActivityResult(RequestMultiplePermissions()) {
-        status.value = context.cameraAndMicrophoneStatus(otherwise = PermissionStatus.Denied)
-    }
-    return remember(context, status, launcher) { SystemPermissionSource(context, status, launcher) }
+    val activity = checkNotNull(LocalActivity.current) { "The capture screen lives in an activity" }
+    val source = remember(activity) { SystemPermissionSource(activity) }
+    // Registered through Compose so the answers still arrive if the activity is recreated meanwhile.
+    source.allLauncher = rememberLauncherForActivityResult(RequestMultiplePermissions()) { source.answered() }
+    source.notificationLauncher = rememberLauncherForActivityResult(RequestPermission()) { source.answered() }
+    return source
 }
 
-private class SystemPermissionSource(
-    private val context: Context,
-    private val currentStatus: MutableState<PermissionStatus>,
-    private val launcher: ManagedActivityResultLauncher<Array<String>, Map<String, Boolean>>,
-) : PermissionSource {
+private class SystemPermissionSource(private val activity: Activity) : PermissionSource {
+    // Asked once, ever: the next launches show the explanation, not the dialogs again.
+    private val asked = activity.getSharedPreferences("permissions", Context.MODE_PRIVATE)
 
-    override val status: PermissionStatus get() = currentStatus.value
+    lateinit var allLauncher: ActivityResultLauncher<Array<String>>
+    lateinit var notificationLauncher: ActivityResultLauncher<String>
 
-    override fun requestCameraAndMicrophone() {
-        launcher.launch(CAMERA_AND_MICROPHONE)
+    override var status by mutableStateOf(readStatus())
+        private set
+    override var notifications by mutableStateOf(readNotifications())
+        private set
+
+    override fun requestAll() {
+        allLauncher.launch(CAMERA_AND_MICROPHONE + listOfNotNull(NOTIFICATIONS))
+    }
+
+    override fun requestNotifications() {
+        NOTIFICATIONS?.let(notificationLauncher::launch)
+    }
+
+    fun answered() {
+        asked.edit {
+            putBoolean(CAMERA_AND_MICROPHONE_ASKED, true)
+            putBoolean(NOTIFICATIONS_ASKED, true)
+        }
+        refresh()
     }
 
     override fun refresh() {
-        // Revoked from settings while away: ask again rather than show the viewfinder.
-        val otherwise = if (status == PermissionStatus.Granted) PermissionStatus.Pending else status
-        currentStatus.value = context.cameraAndMicrophoneStatus(otherwise)
+        status = readStatus()
+        notifications = readNotifications()
     }
 
     override fun openSettings() {
-        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null))
+        activity.startActivity(intent)
     }
-}
 
-/** [PermissionStatus.Granted] when both are granted, [otherwise] when either is missing. */
-private fun Context.cameraAndMicrophoneStatus(otherwise: PermissionStatus): PermissionStatus {
-    val granted = CAMERA_AND_MICROPHONE.all {
-        ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
+    private fun readStatus(): PermissionStatus = when {
+        CAMERA_AND_MICROPHONE.all(::isGranted) -> PermissionStatus.Granted
+        asked.getBoolean(CAMERA_AND_MICROPHONE_ASKED, false) -> PermissionStatus.Denied
+        else -> PermissionStatus.Pending
     }
-    return if (granted) PermissionStatus.Granted else otherwise
+
+    private fun readNotifications(): NotificationStatus {
+        val permission = NOTIFICATIONS ?: return NotificationStatus.Granted
+        return when {
+            isGranted(permission) -> NotificationStatus.Granted
+            !asked.getBoolean(NOTIFICATIONS_ASKED, false) -> NotificationStatus.Denied
+            // Android shows a rationale between the first and the second refusal, then stops asking.
+            ActivityCompat.shouldShowRequestPermissionRationale(activity, permission) -> NotificationStatus.Denied
+            else -> NotificationStatus.DeniedForGood
+        }
+    }
+
+    private fun isGranted(permission: String) =
+        ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED
+
+    private companion object {
+        val CAMERA_AND_MICROPHONE = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+
+        /** Only Android 13+ has a notification permission. */
+        val NOTIFICATIONS = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.POST_NOTIFICATIONS else null
+
+        const val CAMERA_AND_MICROPHONE_ASKED = "cameraAndMicrophoneAsked"
+        const val NOTIFICATIONS_ASKED = "notificationsAsked"
+    }
 }

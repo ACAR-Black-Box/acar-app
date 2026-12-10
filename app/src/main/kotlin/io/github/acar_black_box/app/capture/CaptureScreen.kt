@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -23,11 +24,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -41,34 +44,35 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.acar_black_box.app.R
+import io.github.acar_black_box.app.recording.CaptureMode
+import io.github.acar_black_box.app.recording.StopReason
 import kotlin.time.Duration
-import kotlin.time.TimeSource
 
 /**
  * The only screen of the app: a camera viewfinder, like any camera app.
  *
- * @param permissions tells whether the camera and the microphone may be used, and asks for them.
- * @param clock measures the time elapsed while recording.
- * @param viewfinder draws the camera preview; it leaves the composition in [CaptureMode.Audio],
- *   which must release the camera.
+ * @param permissions tells what the app may use, and asks for it.
+ * @param recording starts and stops the Recording, and tells how it goes.
+ * @param viewfinder draws the camera preview; it leaves the composition in [CaptureMode.Audio].
  */
 @Composable
 fun CaptureScreen(
     permissions: PermissionSource,
-    clock: TimeSource,
+    recording: RecordingControl,
     viewfinder: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val state = rememberCaptureState(permissions, clock)
-    val status = state.permissionStatus
-    LaunchedEffect(status) {
-        if (status == PermissionStatus.Pending) permissions.requestCameraAndMicrophone()
-    }
+    val state = rememberCaptureState(permissions, recording)
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { permissions.refresh() }
+    LaunchedEffect(permissions.notifications) { state.onNotificationsChanged() }
 
     Box(modifier.fillMaxSize().background(Color.Black)) {
-        when (status) {
-            PermissionStatus.Pending -> Unit
+        when (state.permissionStatus) {
+            PermissionStatus.Pending -> PermissionsIntro(
+                // Below Android 13 there is nothing to ask for notifications.
+                explainNotifications = permissions.notifications != NotificationStatus.Granted,
+                onContinue = permissions::requestAll,
+            )
             PermissionStatus.Denied -> PermissionsRationale(onOpenSettings = permissions::openSettings)
             PermissionStatus.Granted -> CaptureContent(state, viewfinder)
         }
@@ -89,9 +93,13 @@ private fun CaptureContent(state: CaptureState, viewfinder: @Composable (Modifie
             )
         }
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-            if (state.isRecording) {
-                LaunchedEffect(state) { state.runChronometer() }
+            val startedAt = state.startedAt
+            if (startedAt != null) {
+                LaunchedEffect(startedAt) { state.runChronometer() }
                 Chronometer(state.elapsed, Modifier.align(Alignment.TopCenter).padding(top = 16.dp))
+            }
+            state.stopMessage?.let { reason ->
+                StopMessage(reason, Modifier.align(Alignment.TopCenter).padding(top = 64.dp, start = 24.dp, end = 24.dp))
             }
             // Entry point for the settings to come (#9); it opens nothing yet.
             IconButton(onClick = {}, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
@@ -107,8 +115,56 @@ private fun CaptureContent(state: CaptureState, viewfinder: @Composable (Modifie
             ) {
                 ModeSelector(selected = state.mode, enabled = state.canChangeMode, onSelect = state::selectMode)
                 Spacer(Modifier.height(16.dp))
-                RecordButton(isRecording = state.isRecording, onClick = state::toggleRecording)
+                RecordButton(isRecording = state.isRecording, enabled = state.canRecord, onClick = state::toggleRecording)
             }
+        }
+        if (state.isExplainingAudio) {
+            AudioNeedsNotifications(
+                deniedForGood = state.notificationsDeniedForGood,
+                onAllow = state::allowNotifications,
+                onCancel = state::cancelAudio,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StopMessage(reason: StopReason, modifier: Modifier = Modifier) {
+    val text = when (reason) {
+        StopReason.LowStorage -> R.string.recording_stopped_low_storage
+        StopReason.Failure -> R.string.recording_stopped_failure
+        StopReason.User -> return
+    }
+    Text(
+        text = stringResource(text),
+        color = Color.White,
+        style = MaterialTheme.typography.bodyMedium,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    )
+}
+
+/** Over the viewfinder, until the user allows notifications or gives up on Audio. */
+@Composable
+private fun AudioNeedsNotifications(deniedForGood: Boolean, onAllow: () -> Unit, onCancel: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.85f)).safeDrawingPadding().padding(32.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = stringResource(R.string.audio_needs_notifications),
+            style = MaterialTheme.typography.bodyLarge,
+            color = Color.White,
+            textAlign = TextAlign.Center,
+        )
+        Button(onClick = onAllow) {
+            Text(stringResource(if (deniedForGood) R.string.permissions_open_settings else R.string.allow_notifications))
+        }
+        TextButton(onClick = onCancel) {
+            Text(stringResource(R.string.cancel), color = Color.White)
         }
     }
 }
@@ -127,15 +183,16 @@ private fun Chronometer(elapsed: Duration, modifier: Modifier = Modifier) {
 
 /** Red circle when idle, red square while recording, inside a white ring. */
 @Composable
-private fun RecordButton(isRecording: Boolean, onClick: () -> Unit) {
+private fun RecordButton(isRecording: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val description = stringResource(if (isRecording) R.string.record_stop else R.string.record_start)
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(76.dp)
+            .alpha(if (enabled) 1f else 0.4f)
             .border(4.dp, Color.White, CircleShape)
             .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
     ) {
         val innerSize by animateDpAsState(if (isRecording) 30.dp else 60.dp, label = "record button size")
@@ -173,6 +230,38 @@ private val CaptureMode.labelRes: Int
         CaptureMode.Video -> R.string.mode_video
         CaptureMode.Audio -> R.string.mode_audio
     }
+
+/** First launch: what each permission is for, before Android asks for them one after the other. */
+@Composable
+private fun PermissionsIntro(explainNotifications: Boolean, onContinue: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(32.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = stringResource(R.string.permissions_intro_title),
+            style = MaterialTheme.typography.titleLarge,
+            color = Color.White,
+            textAlign = TextAlign.Center,
+        )
+        listOfNotNull(
+            R.string.permissions_intro_camera,
+            R.string.permissions_intro_microphone,
+            R.string.permissions_intro_notifications.takeIf { explainNotifications },
+        ).forEach { line ->
+            Text(
+                text = stringResource(line),
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color.White,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Button(onClick = onContinue) {
+            Text(stringResource(R.string.permissions_intro_continue))
+        }
+    }
+}
 
 @Composable
 private fun PermissionsRationale(onOpenSettings: () -> Unit) {

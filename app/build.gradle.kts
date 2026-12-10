@@ -75,6 +75,11 @@ dependencies {
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
+    implementation(libs.androidx.lifecycle.service)
+    implementation(libs.media3.container)
+    implementation(libs.media3.muxer)
+    implementation(libs.tink.android)
+    implementation(project(":recording-format"))
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
@@ -84,6 +89,7 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.media3.extractor)
 }
 
 // Robolectric needs Java 21 to emulate Android 17 (API 37); the app itself still targets Java 17.

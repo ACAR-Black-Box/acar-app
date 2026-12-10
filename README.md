@@ -1,8 +1,8 @@
 # ACAR
 
-ACAR filme ou enregistre le son et confie chaque morceau à un serveur auto-hébergé, pour que l'enregistrement survive à la perte du téléphone. Vocabulaire : [`GLOSSARY.md`](GLOSSARY.md).
+ACAR filme ou enregistre le son et confie chaque Segment à un serveur auto-hébergé, pour que l'enregistrement survive à la perte du téléphone. Vocabulaire : [`GLOSSARY.md`](GLOSSARY.md).
 
-> État actuel : squelette. L'app s'ouvre sur un viseur d'appareil photo ; rien n'est encore enregistré ni envoyé.
+> État actuel : l'app filme en Segments chiffrés gardés sur le téléphone ; rien n'est encore envoyé, et faute d'Appairage (#9) seul un build debug enregistre.
 
 ## Installer
 
@@ -10,15 +10,18 @@ Télécharger `acar-vX.Y.Z.apk` depuis la page [Releases](https://github.com/ACA
 
 ## Développer
 
-Pile : Kotlin, Jetpack Compose, CameraX, un seul module Gradle (`app`). Il faut un JDK 17 ou plus et le SDK Android ; Gradle télécharge lui-même le JDK 21 qui sert à lancer les tests Robolectric.
+Pile : Kotlin, Jetpack Compose, CameraX, MediaCodec, media3-muxer, Tink. Modules Gradle : `app`, `recording-format` (format des Segments et chiffrement, JVM pur, partagé avec les outils) et `tools` (outils de développement). Il faut un JDK 17 ou plus et le SDK Android ; Gradle télécharge lui-même le JDK 21 qui sert à lancer les tests Robolectric.
 
 ```sh
 ./gradlew :buildSrc:test :app:testDebugUnitTest   # tests
+./gradlew verifySegments -Psegments=<dossier>      # ouvre et recolle un Enregistrement réel
 ./gradlew :app:verifyNoGoogleServices              # échoue si Play Services ou Firebase apparaît
 ./gradlew :app:assembleDebug                       # APK de debug
 ```
 
 L'icône d'origine provisoire se remplace en changeant seulement ses deux calques : `app/src/main/res/drawable/ic_launcher_foreground.xml` et `ic_launcher_monochrome.xml` (fond : `values/ic_launcher_background.xml`).
+
+Format des Segments, partagé avec le serveur : [`docs/segment-format.md`](docs/segment-format.md). Vérifier un Enregistrement filmé sur un téléphone : [`docs/verifier-un-enregistrement.md`](docs/verifier-un-enregistrement.md).
 
 Publier une version : voir [`docs/release.md`](docs/release.md).
 
