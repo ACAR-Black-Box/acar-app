@@ -9,12 +9,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.LaunchedEffect
 import io.github.acar_black_box.app.capture.rememberSystemPermissionSource
 import io.github.acar_black_box.app.pairing.AppPairing
 import io.github.acar_black_box.app.pairing.CameraQrScanner
 import io.github.acar_black_box.app.pairing.IncomingLinks
 import io.github.acar_black_box.app.recorder.ServiceViewfinder
 import io.github.acar_black_box.app.recorder.rememberRecordingConnection
+import io.github.acar_black_box.app.upload.SegmentUploader
+import io.github.acar_black_box.app.upload.UploadWork
 
 class MainActivity : ComponentActivity() {
     private val links = IncomingLinks()
@@ -28,14 +31,20 @@ class MainActivity : ComponentActivity() {
         )
         // Recreated, the activity gets its first intent again: its link was already handled.
         if (savedInstanceState == null) receive(intent)
+        // What an earlier launch left behind goes now, or as soon as a network is there.
+        if (savedInstanceState == null) UploadWork.startNow(this)
+        val uploader = SegmentUploader.of(this)
         val pairing = AppPairing.of(this)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
+                // Unpairing erases the Segments: the count starts again from the folder.
+                LaunchedEffect(pairing.pairing) { uploader.refresh() }
                 val recording = rememberRecordingConnection(bound = pairing.pairing != null)
                 RootScreen(
                     pairing = pairing,
                     permissions = rememberSystemPermissionSource(),
                     recording = recording,
+                    uploads = uploader.status,
                     links = links,
                     viewfinder = { modifier -> ServiceViewfinder(recording, modifier) },
                     qrScanner = { modifier, onRead -> CameraQrScanner(modifier, onRead) },

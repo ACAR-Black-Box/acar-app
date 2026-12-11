@@ -2,6 +2,8 @@ package io.github.acar_black_box.app.recorder
 
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Binder
 import android.os.Build
 import android.os.Handler
@@ -26,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
+import androidx.lifecycle.lifecycleScope
 import io.github.acar_black_box.app.capture.RecordingControl
 import io.github.acar_black_box.app.capture.RecordingState
 import io.github.acar_black_box.app.pairing.AppPairing
@@ -33,20 +36,34 @@ import io.github.acar_black_box.app.recording.CaptureMode
 import io.github.acar_black_box.app.recording.EncodedSample
 import io.github.acar_black_box.app.recording.HpkeSegmentSealer
 import io.github.acar_black_box.app.recording.RecordingWriter
-import io.github.acar_black_box.app.recording.SegmentQueue
 import io.github.acar_black_box.app.recording.SegmentWriter
 import io.github.acar_black_box.app.recording.StopReason
+import io.github.acar_black_box.app.upload.SegmentUploader
+import io.github.acar_black_box.app.upload.UploadOutcome
+import io.github.acar_black_box.app.upload.UploadWork
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
 import java.time.Instant
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import kotlin.time.toKotlinDuration
 
 /**
  * Owns the camera and the whole capture pipeline. Bound by the visible activity, it feeds the
  * viewfinder; during a Recording it also runs in the foreground, so that recording goes on with
- * the screen off or the app closed from recent apps.
+ * the screen off or the app closed from recent apps, and sends each Segment as soon as it is
+ * written. Outside a Recording, [UploadWork] sends instead.
  *
  * Every camera use case is bound to this service's lifecycle, never to the activity's: CameraX only
  * keeps the camera for the last active lifecycle.
@@ -66,6 +83,8 @@ class RecordingService : LifecycleService(), RecordingControl {
 
     private lateinit var renderer: CameraRenderer
     private lateinit var pairing: AppPairing
+    private lateinit var uploader: SegmentUploader
+    private lateinit var connectivity: ConnectivityManager
     private lateinit var segmentFolder: File
     private lateinit var orientation: OrientationEventListener
     private lateinit var wakeLock: PowerManager.WakeLock
@@ -78,16 +97,44 @@ class RecordingService : LifecycleService(), RecordingControl {
     private var deviceOrientation = OrientationEventListener.ORIENTATION_UNKNOWN
     private var active: ActiveRecording? = null
 
+    /** Sends during a Recording; woken by [wakeUploads]. */
+    private var uploading: Job? = null
+    private var uploadWakeups = Channel<Unit>(Channel.CONFLATED)
+
+    /** Whether a network is there, as the default network callback last said. */
+    @Volatile
+    private var online = true
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            online = true
+            wakeUploads() // Back at once, without waiting for a delay.
+        }
+
+        override fun onLost(network: Network) {
+            online = connectivity.activeNetwork != null
+        }
+    }
+
+    /**
+     * Before the app unpairs on the server's word. As stopped by the user: the pairing screen, with
+     * its own message, replaces the viewfinder.
+     */
+    private val stopRecordingAndWait: suspend () -> Unit = {
+        val finishing = withContext(Dispatchers.Main) { stop(StopReason.User) }
+        finishing?.let { runInterruptible(Dispatchers.IO) { it.join() } }
+    }
+
     override fun onCreate() {
         super.onCreate()
         renderer = CameraRenderer()
         pairing = AppPairing.of(this)
+        uploader = SegmentUploader.of(this)
+        connectivity = getSystemService(ConnectivityManager::class.java)
         segmentFolder = AppPairing.segmentFolder(this)
-        if (!interruptedRecordingsClosed) {
-            interruptedRecordingsClosed = true
-            // No Recording can be running yet in this process: whatever is open was cut short.
-            writerThread.execute { SegmentQueue(segmentFolder).closeInterrupted() }
-        }
+        // Before any Recording of this process, which the writer thread will write after it.
+        writerThread.execute { uploader.closeInterruptedOnce() }
+        uploader.beforeRevocation = stopRecordingAndWait
         orientation = object : OrientationEventListener(this) {
             override fun onOrientationChanged(degrees: Int) {
                 deviceOrientation = degrees
@@ -112,7 +159,13 @@ class RecordingService : LifecycleService(), RecordingControl {
     }
 
     override fun onDestroy() {
-        active?.let { finish(it, StopReason.User).run() }
+        if (uploader.beforeRevocation === stopRecordingAndWait) uploader.beforeRevocation = null
+        stopUploading()
+        active?.let { recording ->
+            finish(recording, StopReason.User).run()
+            isRecording = false
+            UploadWork.startNow(this)
+        }
         orientation.disable()
         renderer.release()
         writerThread.shutdown()
@@ -216,11 +269,13 @@ class RecordingService : LifecycleService(), RecordingControl {
 
         val recording = ActiveRecording()
         active = recording
+        isRecording = true
         state = RecordingState.Recording(mode, startedMark)
+        startUploading()
         // Creating the encoders and opening the microphone can take a while: not on the main thread.
         recording.onWriterThread {
             // Sealed for the server paired at the press, for the whole Recording.
-            writer = SegmentWriter(segmentFolder, HpkeSegmentSealer(serverKey), freeSpace = ::freeSpace)
+            writer = SegmentWriter(segmentFolder, HpkeSegmentSealer(serverKey), freeSpace = ::freeSpace, onStored = ::onStored)
                 .start(mode, rotationDegrees, startedAt)
             val encoder = VideoEncoder(VideoEncoder.sizeFor(cameraSize), this)
             video = encoder
@@ -229,14 +284,84 @@ class RecordingService : LifecycleService(), RecordingControl {
         }
     }
 
-    override fun stop() = stop(StopReason.User)
+    override fun stop() {
+        stop(StopReason.User)
+    }
 
-    private fun stop(reason: StopReason) {
-        val recording = active ?: return
+    /** Main thread only. @return the thread closing the Recording, null if none was running. */
+    private fun stop(reason: StopReason): Thread? {
+        val recording = active ?: return null
         active = null
+        isRecording = false
         state = RecordingState.Stopped(reason)
         lastStop = reason
-        Thread(finish(recording, reason), "RecordingStop").start()
+        return Thread(finish(recording, reason), "RecordingStop").also(Thread::start)
+    }
+
+    /** A Segment or an end was written: send it now, and keep a background work planned should the process die. */
+    private fun onStored() {
+        wakeUploads()
+        UploadWork.keepPlanned(this)
+    }
+
+    private fun wakeUploads() {
+        uploadWakeups.trySend(Unit)
+    }
+
+    /**
+     * Sends whenever woken: a Segment written, the network back. Failing to reach the server with a
+     * network there, it tries again after a delay that doubles, up to [MAX_NETWORK_DELAY]; the server
+     * itself says how long to wait (see [SegmentUploader]).
+     */
+    private fun startUploading() {
+        // Started again before the last Recording finished closing: its sending simply goes on.
+        if (uploading != null) return wakeUploads()
+        val wakeups = Channel<Unit>(Channel.CONFLATED)
+        uploadWakeups = wakeups
+        try {
+            connectivity.registerDefaultNetworkCallback(networkCallback)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "No network callback", e)
+        }
+        uploading = lifecycleScope.launch(Dispatchers.IO) {
+            var networkDelay = FIRST_NETWORK_DELAY
+            var wait: Duration? = Duration.ZERO
+            while (true) {
+                if (wait == null) wakeups.receive() else withTimeoutOrNull(wait) { wakeups.receive() }
+                val outcome = try {
+                    uploader.send()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Only the class: a message may hold the server's address.
+                    Log.w(TAG, "Sending failed: ${e.javaClass.simpleName}")
+                    UploadOutcome.Offline
+                }
+                wait = when (outcome) {
+                    UploadOutcome.Offline -> if (online) {
+                        networkDelay.also { networkDelay = (networkDelay * 2).coerceAtMost(MAX_NETWORK_DELAY) }
+                    } else {
+                        null // The network callback wakes the loop.
+                    }
+                    is UploadOutcome.ServerWaiting ->
+                        java.time.Duration.between(Instant.now(), outcome.retryAt).toKotlinDuration().coerceAtLeast(Duration.ZERO)
+                    UploadOutcome.Done, UploadOutcome.Paused, UploadOutcome.Revoked -> {
+                        networkDelay = FIRST_NETWORK_DELAY
+                        null
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stopUploading() {
+        uploading?.cancel()
+        uploading = null
+        try {
+            connectivity.unregisterNetworkCallback(networkCallback)
+        } catch (e: IllegalArgumentException) {
+            // Was not registered.
+        }
     }
 
     /**
@@ -251,6 +376,11 @@ class RecordingService : LifecycleService(), RecordingControl {
         writerThread.submit { recording.finishWriter() }.get()
         Log.i(TAG, "Recording ended: $reason")
         main.post {
+            if (active == null) {
+                // What is left goes on in the background, with the sending notification when Android allows it.
+                stopUploading()
+                UploadWork.startNow(this)
+            }
             if (wakeLock.isHeld) wakeLock.release()
             if (active == null) {
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -306,8 +436,13 @@ class RecordingService : LifecycleService(), RecordingControl {
         private const val TAG = "RecordingService"
         private const val MAX_RECORDING_MILLIS = 24L * 60 * 60 * 1000
 
-        /** Once per process, before any Recording: see [SegmentWriter.closeInterrupted]. */
-        private var interruptedRecordingsClosed = false
+        /** Whether a Recording runs in this process: [UploadWork] leaves the sending to this service meanwhile. */
+        @Volatile
+        var isRecording = false
+            private set
+
+        private val FIRST_NETWORK_DELAY = 1.seconds
+        private val MAX_NETWORK_DELAY = 30.seconds
 
         /**
          * Why the last Recording stopped, kept for the process: when it stops by itself with the app

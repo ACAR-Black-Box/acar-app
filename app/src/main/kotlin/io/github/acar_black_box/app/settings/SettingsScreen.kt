@@ -34,6 +34,8 @@ import io.github.acar_black_box.app.pairing.Page
 import io.github.acar_black_box.app.pairing.Pairing
 import io.github.acar_black_box.app.pairing.Title
 import io.github.acar_black_box.app.pairing.maskAddress
+import io.github.acar_black_box.app.upload.UploadStatus
+import io.github.acar_black_box.app.upload.uploadStatusText
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -45,12 +47,14 @@ import java.time.format.FormatStyle
  * where the Recordings go.
  *
  * @param isRecording unpairing is not offered during a Recording, which it would cut.
+ * @param uploads what waits to be sent, and why, as the viewfinder tells it.
  */
 @Composable
 fun SettingsScreen(
     pairing: Pairing,
     appPairing: AppPairing,
     isRecording: Boolean,
+    uploads: UploadStatus,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -70,6 +74,7 @@ fun SettingsScreen(
                     formatDate(pairing),
                 ),
             )
+            uploadStatusText(uploads)?.let { Body(it) }
             Button(
                 enabled = !isRecording,
                 onClick = { scope.launch { pendingSegments = appPairing.pendingSegmentCount() } },

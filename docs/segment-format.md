@@ -33,4 +33,6 @@ Dans le stockage privé de l'app : `files/recordings/<Enregistrement>/`. Le doss
 - `NNNNNN-<sha256>.segment` : le Segment numéro `NNNNNN`, nommé d'après son SHA-256 en hexadécimal.
 - `end` : `status=Finished|Interrupted` (**terminé** ou **interrompu**), `segments=<nombre de Segments>`.
 
-Chaque fichier est écrit sous un nom temporaire en `.tmp`, synchronisé sur le disque, puis renommé, et son dossier synchronisé à son tour : un fichier sous son nom définitif est toujours complet et survit à une coupure de courant. Au lancement, les `.tmp` sont jetés et tout Enregistrement sans `end` est clos comme interrompu.
+Chaque fichier est écrit sous un nom temporaire en `.tmp`, synchronisé sur le disque, puis renommé, et son dossier synchronisé à son tour : un fichier sous son nom définitif est toujours complet et survit à une coupure de courant. Au lancement, les `.tmp` sont jetés, un dossier sans `start` aussi, et tout Enregistrement sans `end` est clos comme interrompu.
+
+Un Segment n'est effacé qu'à l'Accusé de réception du serveur portant son hash, ou quand l'app se désappaire, d'elle-même ou parce que le serveur a révoqué le téléphone (ADR 0004). Le dossier d'un Enregistrement est effacé quand le serveur a confirmé sa fin et qu'il ne lui reste aucun Segment : `start` d'abord, pour qu'un dossier à moitié effacé ne soit plus pris pour un Enregistrement. Rien d'autre n'est noté : la confirmation d'une fin est renvoyée au processus suivant, et le serveur l'accepte de nouveau.

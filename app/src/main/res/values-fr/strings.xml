@@ -58,7 +58,30 @@
     <string name="unpair_nothing_pending">Ce téléphone ne pourra plus enregistrer avant un nouvel appairage.</string>
     <string name="unpair_revoke">Pensez à révoquer cet Appareil dans l’interface web du serveur.</string>
 
+    <plurals name="upload_waiting">
+        <item quantity="one">%d Segment en attente</item>
+        <item quantity="many">%d Segments en attente</item>
+        <item quantity="other">%d Segments en attente</item>
+    </plurals>
+    <plurals name="upload_refused">
+        <item quantity="one">%d Segment refusé</item>
+        <item quantity="many">%d Segments refusés</item>
+        <item quantity="other">%d Segments refusés</item>
+    </plurals>
+    <string name="upload_cause_no_network">pas de réseau</string>
+    <string name="upload_cause_server_full">serveur plein</string>
+    <string name="upload_cause_server_outdated">serveur à mettre à jour</string>
+    <string name="upload_cause_phone_unknown">le serveur ne reconnaît plus ce téléphone</string>
+    <string name="pairing_unpaired_by_server">Ce téléphone a été désappairé par le serveur.</string>
+
     <string name="notification_channel">Enregistrement</string>
     <string name="notification_title">Enregistrement en cours</string>
     <string name="notification_stop">Arrêter</string>
+
+    <string name="upload_notification_channel">Envoi</string>
+    <plurals name="upload_notification">
+        <item quantity="one">Envoi en cours : %d Segment en attente</item>
+        <item quantity="many">Envoi en cours : %d Segments en attente</item>
+        <item quantity="other">Envoi en cours : %d Segments en attente</item>
+    </plurals>
 </resources>

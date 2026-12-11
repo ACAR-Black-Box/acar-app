@@ -21,11 +21,14 @@ import java.util.UUID
  * Not thread-safe: one thread feeds a Recording from start to finish.
  *
  * @param freeSpace bytes left on the storage holding [directory]; read after each Segment.
+ * @param onStored called on the writing thread once a Segment, or the end of a Recording, is in its
+ *   final place, ready to be sent.
  */
 class SegmentWriter(
     directory: File,
     private val sealer: SegmentSealer,
     private val freeSpace: () -> Long,
+    private val onStored: () -> Unit = {},
 ) {
     private val queue = SegmentQueue(directory)
 
@@ -106,6 +109,7 @@ class SegmentWriter(
                 current = null
                 next = null
                 queue.close(recordingId, RecordingEnd(RecordingEnd.Status.Finished, segmentCount))
+                onStored()
             }
         }
 
@@ -165,6 +169,7 @@ class SegmentWriter(
             )
             queue.add(recordingId, segmentCount, sealer.seal(header, mux(segment, endTimeUs)))
             segmentCount++
+            onStored()
             if (freeSpace() < MIN_FREE_SPACE) lowStorage = true
         }
 

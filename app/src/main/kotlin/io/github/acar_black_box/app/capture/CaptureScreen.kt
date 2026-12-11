@@ -46,14 +46,17 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.acar_black_box.app.R
 import io.github.acar_black_box.app.recording.CaptureMode
 import io.github.acar_black_box.app.recording.StopReason
+import io.github.acar_black_box.app.upload.UploadStatus
+import io.github.acar_black_box.app.upload.uploadStatusText
 import kotlin.time.Duration
 
 /**
- * The app's main screen, once paired: a camera viewfinder, like any camera app. It never mentions
- * a server nor the Pairing (ADR 0001).
+ * The app's main screen, once paired: a camera viewfinder, like any camera app. It mentions neither
+ * a server nor the Pairing (ADR 0001), except in a discreet line when Segments wait to be sent.
  *
  * @param permissions tells what the app may use, and asks for it.
  * @param recording starts and stops the Recording, and tells how it goes.
+ * @param uploads what waits to be sent, and why.
  * @param viewfinder draws the camera preview; it leaves the composition in [CaptureMode.Audio].
  * @param onOpenSettings called by the gear.
  */
@@ -61,6 +64,7 @@ import kotlin.time.Duration
 fun CaptureScreen(
     permissions: PermissionSource,
     recording: RecordingControl,
+    uploads: UploadStatus,
     viewfinder: @Composable (Modifier) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -79,14 +83,19 @@ fun CaptureScreen(
                 onContinue = permissions::requestAll,
             )
             PermissionStatus.Denied -> PermissionsRationale(onOpenSettings = permissions::openSettings)
-            PermissionStatus.Granted -> CaptureContent(state, viewfinder, onOpenSettings)
+            PermissionStatus.Granted -> CaptureContent(state, uploads, viewfinder, onOpenSettings)
         }
     }
 }
 
 /** Viewfinder or black audio screen, with the camera controls laid over it. */
 @Composable
-private fun CaptureContent(state: CaptureState, viewfinder: @Composable (Modifier) -> Unit, onOpenSettings: () -> Unit) {
+private fun CaptureContent(
+    state: CaptureState,
+    uploads: UploadStatus,
+    viewfinder: @Composable (Modifier) -> Unit,
+    onOpenSettings: () -> Unit,
+) {
     Box(Modifier.fillMaxSize()) {
         when (state.mode) {
             CaptureMode.Video -> viewfinder(Modifier.fillMaxSize())
@@ -116,6 +125,15 @@ private fun CaptureContent(state: CaptureState, viewfinder: @Composable (Modifie
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                uploadStatusText(uploads)?.let { text ->
+                    Text(
+                        text = text,
+                        color = Color.White.copy(alpha = 0.7f),
+                        style = MaterialTheme.typography.labelSmall,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                    )
+                }
                 ModeSelector(selected = state.mode, enabled = state.canChangeMode, onSelect = state::selectMode)
                 Spacer(Modifier.height(16.dp))
                 RecordButton(isRecording = state.isRecording, enabled = state.canRecord, onClick = state::toggleRecording)

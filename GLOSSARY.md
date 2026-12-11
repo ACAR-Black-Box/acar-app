@@ -33,7 +33,7 @@ La réponse par laquelle le serveur appairé confirme qu'il garde un **Segment**
 _À éviter_ : ack, confirmation, reçu
 
 **Segment refusé** :
-Un **Segment** que le serveur a refusé pour une raison que le renvoyer ne changera pas : illisible, en contradiction avec ce qu'il garde déjà. Le téléphone le garde, puisque seul un **Accusé de réception** permet de l'effacer, mais il cesse de l'envoyer.
+Un **Segment** que le serveur a refusé pour une raison que le renvoyer ne changera pas : illisible, en contradiction avec ce qu'il garde déjà. Le téléphone le garde, puisque seul un **Accusé de réception** permet de l'effacer, mais il cesse de l'envoyer ; il le retente une seule fois, au lancement suivant de l'app.
 _À éviter_ : Segment rejeté, Segment en échec
 
 **Appairage** (`Pairing`) :
