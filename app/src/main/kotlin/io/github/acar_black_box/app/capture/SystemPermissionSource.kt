@@ -30,6 +30,7 @@ fun rememberSystemPermissionSource(): PermissionSource {
     // Registered through Compose so the answers still arrive if the activity is recreated meanwhile.
     source.allLauncher = rememberLauncherForActivityResult(RequestMultiplePermissions()) { source.answered() }
     source.notificationLauncher = rememberLauncherForActivityResult(RequestPermission()) { source.answered() }
+    source.cameraLauncher = rememberLauncherForActivityResult(RequestPermission()) { source.cameraAnswered() }
     return source
 }
 
@@ -39,14 +40,26 @@ private class SystemPermissionSource(private val activity: Activity) : Permissio
 
     lateinit var allLauncher: ActivityResultLauncher<Array<String>>
     lateinit var notificationLauncher: ActivityResultLauncher<String>
+    lateinit var cameraLauncher: ActivityResultLauncher<String>
 
     override var status by mutableStateOf(readStatus())
         private set
     override var notifications by mutableStateOf(readNotifications())
         private set
+    override var camera by mutableStateOf(readCamera())
+        private set
 
     override fun requestAll() {
-        allLauncher.launch(CAMERA_AND_MICROPHONE + listOfNotNull(NOTIFICATIONS))
+        allLauncher.launch((CAMERA_AND_MICROPHONE + listOfNotNull(NOTIFICATIONS)).filterNot(::isGranted).toTypedArray())
+    }
+
+    override fun requestCamera() {
+        cameraLauncher.launch(Manifest.permission.CAMERA)
+    }
+
+    fun cameraAnswered() {
+        asked.edit { putBoolean(CAMERA_ASKED, true) }
+        refresh()
     }
 
     override fun requestNotifications() {
@@ -64,6 +77,7 @@ private class SystemPermissionSource(private val activity: Activity) : Permissio
     override fun refresh() {
         status = readStatus()
         notifications = readNotifications()
+        camera = readCamera()
     }
 
     override fun openSettings() {
@@ -75,6 +89,13 @@ private class SystemPermissionSource(private val activity: Activity) : Permissio
         CAMERA_AND_MICROPHONE.all(::isGranted) -> PermissionStatus.Granted
         asked.getBoolean(CAMERA_AND_MICROPHONE_ASKED, false) -> PermissionStatus.Denied
         else -> PermissionStatus.Pending
+    }
+
+    private fun readCamera(): CameraStatus = when {
+        isGranted(Manifest.permission.CAMERA) -> CameraStatus.Granted
+        !asked.getBoolean(CAMERA_ASKED, false) && !asked.getBoolean(CAMERA_AND_MICROPHONE_ASKED, false) -> CameraStatus.NotAsked
+        ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.CAMERA) -> CameraStatus.Refused
+        else -> CameraStatus.RefusedForGood
     }
 
     private fun readNotifications(): NotificationStatus {
@@ -99,5 +120,6 @@ private class SystemPermissionSource(private val activity: Activity) : Permissio
 
         const val CAMERA_AND_MICROPHONE_ASKED = "cameraAndMicrophoneAsked"
         const val NOTIFICATIONS_ASKED = "notificationsAsked"
+        const val CAMERA_ASKED = "cameraAsked"
     }
 }

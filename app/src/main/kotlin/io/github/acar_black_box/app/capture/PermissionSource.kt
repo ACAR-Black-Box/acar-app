@@ -16,16 +16,33 @@ enum class NotificationStatus {
     DeniedForGood,
 }
 
+/** Whether the app may use the camera alone, as the QR code scan needs it. */
+enum class CameraStatus {
+    /** Never asked yet. */
+    NotAsked,
+    Granted,
+
+    /** Refused: Android will still ask. */
+    Refused,
+
+    /** Refused for good: Android no longer asks, only its settings can grant it. */
+    RefusedForGood,
+}
+
 /**
- * Where the capture screen learns what it may use, and how it asks for it. [status] and
- * [notifications] are observable: Compose recomposes when they change.
+ * Where the capture screen learns what it may use, and how it asks for it. [status],
+ * [notifications] and [camera] are observable: Compose recomposes when they change.
  */
 interface PermissionSource {
     val status: PermissionStatus
     val notifications: NotificationStatus
+    val camera: CameraStatus
 
-    /** Asks Android for the camera, the microphone and the notifications, one after the other. */
+    /** Asks Android for whichever of the camera, the microphone and the notifications is missing. */
     fun requestAll()
+
+    /** Asks Android for the camera alone, to scan a QR code. */
+    fun requestCamera()
 
     /** Asks Android for the notifications again. */
     fun requestNotifications()

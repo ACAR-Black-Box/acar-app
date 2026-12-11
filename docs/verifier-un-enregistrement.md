@@ -1,25 +1,43 @@
 # Vérifier un Enregistrement réel
 
-Un build **debug** chiffre ses Segments avec la clé de développement, dont la clé privée est dans `tools/dev-key/`. Ce qui suit permet d'ouvrir un Enregistrement filmé sur un vrai téléphone. Il faut `adb` et `ffmpeg`.
+Un téléphone chiffre ses Segments avec la clé publique du serveur auquel il est appairé ; seule la clé privée de ce serveur les ouvre. Ce qui suit permet d'ouvrir un Enregistrement filmé sur un vrai téléphone, appairé avec un serveur de dev. Il faut `adb`, `sqlite3` et `ffmpeg`.
 
-1. Installer le build debug, filmer, arrêter.
-2. Récupérer le dossier des Enregistrements (stockage privé, lisible seulement par un build debug) :
+1. Lancer un serveur de dev et en appairer le build **debug** de l'app (QR code de la page **Appareils**, ou lien `acar://pair` ouvert sur le téléphone). Pour garder la même clé d'une fois sur l'autre, voir `tools/dev-key/README.md`.
+2. Filmer, arrêter.
+3. Récupérer le dossier des Enregistrements (stockage privé, lisible seulement par un build debug) :
 
    ```sh
    adb exec-out run-as io.github.acar_black_box.app tar c files/recordings | tar x
    ```
 
-3. Vérifier et recoller :
+4. Extraire la clé privée du serveur de sa base, en hexadécimal (ou prendre `tools/dev-key/development-private-key.hex` si le serveur a reçu cette clé) :
 
    ```sh
-   ./gradlew verifySegments -Psegments=files/recordings
+   sqlite3 <dossier de données>/acar.db \
+     "SELECT hex(value) FROM settings WHERE name = 'hpke_private_key'" > server-key.hex
+   ```
+
+5. Vérifier et recoller :
+
+   ```sh
+   ./gradlew verifySegments -Psegments=files/recordings -Pkey=server-key.hex
    ```
 
    Pour chaque Enregistrement, la tâche vérifie la fin (terminé ou interrompu, nombre de Segments), la numérotation sans trou, le SHA-256 de chaque fichier et son en-tête, déchiffre chaque Segment, puis écrit dans `files/recordings-verified/` les Segments en clair et l'Enregistrement recollé en un MP4. Elle échoue au moindre écart.
 
-## À vérifier à la main avant de fermer #8
+La clé privée du serveur ouvre tous les Segments de tous ses Appareils : ne la sortir que d'un serveur de dev, et effacer `server-key.hex` après usage.
+
+## À vérifier à la main
 
 - Filmer 1 minute, la recoller : elle se lit sans décalage entre le son et l'image.
 - Filmer écran éteint, puis après avoir fermé l'app depuis les applis récentes : l'Enregistrement continue.
 - Tuer l'app en plein Enregistrement (`adb shell am kill` ne suffit pas pour un service au premier plan : `adb shell am force-stop io.github.acar_black_box.app`) : au plus 2 secondes perdues, et l'Enregistrement apparaît **interrompu** une fois l'app relancée.
 - Démarrer téléphone à l'horizontale : la vidéo recollée est à l'horizontale.
+
+## Appairage (#9), à vérifier à la main
+
+- Scanner le QR code de la page **Appareils** avec la vraie caméra (CameraX et ZXing) : l'écran de confirmation montre l'adresse complète.
+- Ouvrir le lien `acar://pair` depuis le navigateur du téléphone, app fermée puis app ouverte (et pendant un Enregistrement : il continue, et l'app dit qu'elle est déjà appairée).
+- S'appairer avec un serveur en HTTP simple, par IP et port (par exemple à travers Tailscale).
+- Clé du Keystore : l'Appairage survit au redémarrage du téléphone, et reste lisible téléphone verrouillé (`adb shell dumpsys` ou, plus tard, l'envoi #10).
+- `adb logcat` pendant tout l'appairage : l'adresse du serveur n'y apparaît jamais.

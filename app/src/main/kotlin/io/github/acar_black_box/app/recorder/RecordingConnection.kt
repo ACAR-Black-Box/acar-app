@@ -31,8 +31,6 @@ class RecordingConnection internal constructor(private val context: Context) : R
 
     override val state: RecordingState get() = service?.state ?: RecordingState.Idle
 
-    override val hasKey: Boolean get() = RecordingKey.publicKey != null
-
     override fun start(mode: CaptureMode) {
         service?.start(mode)
     }
@@ -61,13 +59,17 @@ class RecordingConnection internal constructor(private val context: Context) : R
     }
 }
 
+/**
+ * @param bound whether to bind the service at all. Not before the Pairing: the service would take
+ *   the camera that the QR code scan needs.
+ */
 @Composable
-fun rememberRecordingConnection(): RecordingConnection {
+fun rememberRecordingConnection(bound: Boolean): RecordingConnection {
     val context = LocalContext.current
     val connection = remember(context) { RecordingConnection(context) }
-    LifecycleStartEffect(connection) {
-        connection.bind()
-        onStopOrDispose { connection.unbind() }
+    LifecycleStartEffect(connection, bound) {
+        if (bound) connection.bind()
+        onStopOrDispose { if (bound) connection.unbind() }
     }
     return connection
 }

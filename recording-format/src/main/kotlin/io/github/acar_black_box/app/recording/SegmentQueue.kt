@@ -80,6 +80,13 @@ class SegmentQueue(private val directory: File) {
         }
     }
 
+    /** Erases every Recording and its Segments, sent or not. Never while a Recording is being written. */
+    fun deleteAll() {
+        directory.listFiles().orEmpty().forEach { file ->
+            if (!file.deleteRecursively()) throw IOException("Cannot delete $file")
+        }
+    }
+
     /** Every Recording in the folder, Segments in order. */
     fun recordings(): List<StoredRecording> =
         directory.listFiles(File::isDirectory).orEmpty().sortedBy { it.name }.mapNotNull(::readRecording)

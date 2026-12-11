@@ -79,6 +79,8 @@ dependencies {
     implementation(libs.media3.container)
     implementation(libs.media3.muxer)
     implementation(libs.tink.android)
+    implementation(libs.okhttp)
+    implementation(libs.zxing.core)
     implementation(project(":recording-format"))
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
@@ -90,6 +92,7 @@ dependencies {
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.media3.extractor)
+    testImplementation(libs.okhttp.mockwebserver)
 }
 
 // Robolectric needs Java 21 to emulate Android 17 (API 37); the app itself still targets Java 17.

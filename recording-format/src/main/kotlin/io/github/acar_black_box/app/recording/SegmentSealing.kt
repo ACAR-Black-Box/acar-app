@@ -42,8 +42,8 @@ class HpkeSegmentSealer(recipientPublicKey: ByteArray) : SegmentSealer {
 class OpenedSegment(val header: SegmentHeader, val content: ByteArray)
 
 /**
- * Opens Segment files sealed by [HpkeSegmentSealer]. Only the server, and the developer tools with
- * the development key, hold a private key.
+ * Opens Segment files sealed by [HpkeSegmentSealer]. Only the server holds the private key; the
+ * developer tools borrow a development server's to check Recordings.
  *
  * @param recipientPrivateKey the 32-byte X25519 private key.
  */

@@ -25,7 +25,38 @@
 
     <string name="recording_stopped_low_storage">Enregistrement arrêté : le téléphone est presque plein. Tout ce qui a été enregistré est gardé.</string>
     <string name="recording_stopped_failure">Enregistrement arrêté : la caméra ou l’encodage a lâché. Tout ce qui a été enregistré est gardé.</string>
-    <string name="recording_unavailable">Cette version ne peut pas encore enregistrer.</string>
+
+    <string name="pairing_title">Appairer avec votre serveur</string>
+    <string name="pairing_explanation">ACAR garde vos enregistrements sur un serveur que vous installez vous-même. Affichez un QR code d’appairage dans l’interface web de votre serveur, puis scannez-le.</string>
+    <string name="pairing_scan">Scanner le QR code</string>
+    <string name="pairing_tutorial">Installer le serveur</string>
+    <string name="pairing_scan_hint">Visez le QR code affiché par votre serveur.</string>
+    <string name="pairing_camera_refused">Sans la caméra, ACAR ne peut pas scanner le QR code. Vous pouvez aussi ouvrir le lien d’appairage directement sur ce téléphone, depuis l’interface web de votre serveur.</string>
+    <string name="pairing_confirm_title">Appairer avec ce serveur ?</string>
+    <string name="pairing_confirm_explanation">ACAR enverra ses enregistrements à cette adresse. N’appairez que si c’est celle de votre serveur.</string>
+    <string name="pairing_confirm">Appairer</string>
+    <string name="pairing_in_progress">Appairage…</string>
+    <string name="pairing_retry">Réessayer</string>
+    <string name="pairing_scan_again">Scanner un nouveau QR code</string>
+    <string name="pairing_error_not_acar">Ce QR code n’est pas celui d’un serveur ACAR.</string>
+    <string name="pairing_error_unknown_version">Ce QR code vient d’un serveur plus récent : mettez à jour ACAR.</string>
+    <string name="pairing_error_invalid">Ce QR code a expiré ou a déjà servi : affichez-en un nouveau sur le serveur.</string>
+    <string name="pairing_error_unreachable">Impossible de joindre %1$s depuis ce téléphone. Vérifiez qu’il est sur le même réseau ou le même tailnet que le serveur.</string>
+    <string name="pairing_error_refused">Le serveur a refusé l’appairage (erreur %1$s).</string>
+    <string name="pairing_already_paired">ACAR est déjà appairé. Désappairez-le dans les réglages pour en changer.</string>
+
+    <string name="back">Retour</string>
+    <string name="settings_paired">Appairé avec %1$s en tant que « %2$s » depuis le %3$s.</string>
+    <string name="unpair">Se désappairer</string>
+    <string name="unpair_during_recording">Arrêtez l’enregistrement pour vous désappairer.</string>
+    <string name="unpair_title">Désappairer ce téléphone ?</string>
+    <plurals name="unpair_pending">
+        <item quantity="one">%d Segment pas encore envoyé sera perdu.</item>
+        <item quantity="many">%d Segments pas encore envoyés seront perdus.</item>
+        <item quantity="other">%d Segments pas encore envoyés seront perdus.</item>
+    </plurals>
+    <string name="unpair_nothing_pending">Ce téléphone ne pourra plus enregistrer avant un nouvel appairage.</string>
+    <string name="unpair_revoke">Pensez à révoquer cet Appareil dans l’interface web du serveur.</string>
 
     <string name="notification_channel">Enregistrement</string>
     <string name="notification_title">Enregistrement en cours</string>

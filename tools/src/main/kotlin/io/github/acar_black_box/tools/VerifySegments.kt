@@ -13,7 +13,8 @@ import kotlin.system.exitProcess
  * Checks a Segment folder pulled from a debug build, then writes every Segment in clear and the
  * Recording joined into one MP4 next to it, in `<folder>-verified/`.
  *
- * Arguments: the pulled folder (the app's `recordings` folder), the development private key file.
+ * Arguments: the pulled folder (the app's `recordings` folder), and a file holding the private key
+ * of the server the app was paired with, 32 bytes in hexadecimal.
  */
 fun main(args: Array<String>) {
     require(args.size == 2) { "Usage: <segment folder> <private key file>" }
@@ -56,7 +57,7 @@ private fun verify(recording: StoredRecording, opener: HpkeSegmentOpener, output
         val opened = try {
             opener.open(bytes)
         } catch (e: GeneralSecurityException) {
-            problems += "${segment.file.name}: cannot be opened with the development key ($e)."
+            problems += "${segment.file.name}: cannot be opened with this key ($e): was the app paired with this server?"
             return@mapNotNull null
         }
         val header = opened.header

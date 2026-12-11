@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- See docs/adr/0003-trafic-en-clair-et-ca-utilisateur.md: the server's address is only known at
+     run time, from the Pairing link, and it may be plain HTTP behind a tunnel. Segments are sealed
+     for the server before they leave (ADR 0002): the transport only protects the Upload token. -->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config
+        cleartextTrafficPermitted="true"
+        tools:ignore="InsecureBaseConfiguration">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates
+                src="user"
+                tools:ignore="AcceptsUserCertificates" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

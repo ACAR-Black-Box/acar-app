@@ -7,7 +7,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -39,6 +38,7 @@ class CaptureScreenTest {
     private val permissions = FakePermissionSource()
     private val clock = TestTimeSource()
     private val recording = FakeRecordingControl(clock)
+    private var settingsOpened = 0
 
     private fun showCaptureScreen() {
         compose.setContent {
@@ -46,6 +46,7 @@ class CaptureScreenTest {
                 permissions = permissions,
                 recording = recording,
                 viewfinder = { modifier -> Box(modifier.testTag(VIEWFINDER)) },
+                onOpenSettings = { settingsOpened++ },
             )
         }
     }
@@ -166,17 +167,6 @@ class CaptureScreenTest {
     }
 
     @Test
-    fun `without a key to seal Segments with, the screen says it cannot record yet and never pretends to`() {
-        recording.hasKey = false
-        showCaptureScreenWithPermissions()
-
-        compose.onNodeWithText("This version cannot record yet", substring = true).assertIsDisplayed()
-        compose.onNodeWithContentDescription("Start recording").assertIsNotEnabled().performClick()
-        assertEquals(emptyList<CaptureMode>(), recording.starts)
-        compose.onNodeWithText("the camera or the encoder failed", substring = true).assertDoesNotExist()
-    }
-
-    @Test
     fun `the record button starts a Recording, and a second press stops it`() {
         showCaptureScreenWithPermissions()
 
@@ -257,7 +247,9 @@ class CaptureScreenTest {
     fun `a settings gear is on the viewfinder screen, like in any camera app`() {
         showCaptureScreenWithPermissions()
 
-        compose.onNodeWithContentDescription("Settings").assertIsDisplayed().assertHasClickAction()
+        compose.onNodeWithContentDescription("Settings").assertIsDisplayed().performClick()
+
+        assertEquals(1, settingsOpened)
     }
 
     @Test
@@ -278,8 +270,6 @@ class CaptureScreenTest {
         compose.onNodeWithText("Audio").performClick()
         seen += everythingOnScreen()
         permissions.answerNotifications(granted = true)
-        seen += everythingOnScreen()
-        recording.hasKey = false
         seen += everythingOnScreen()
 
         assertTrue("the screen shows nothing to check", seen.isNotEmpty())

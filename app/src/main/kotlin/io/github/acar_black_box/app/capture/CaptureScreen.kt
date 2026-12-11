@@ -49,17 +49,20 @@ import io.github.acar_black_box.app.recording.StopReason
 import kotlin.time.Duration
 
 /**
- * The only screen of the app: a camera viewfinder, like any camera app.
+ * The app's main screen, once paired: a camera viewfinder, like any camera app. It never mentions
+ * a server nor the Pairing (ADR 0001).
  *
  * @param permissions tells what the app may use, and asks for it.
  * @param recording starts and stops the Recording, and tells how it goes.
  * @param viewfinder draws the camera preview; it leaves the composition in [CaptureMode.Audio].
+ * @param onOpenSettings called by the gear.
  */
 @Composable
 fun CaptureScreen(
     permissions: PermissionSource,
     recording: RecordingControl,
     viewfinder: @Composable (Modifier) -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state = rememberCaptureState(permissions, recording)
@@ -69,19 +72,21 @@ fun CaptureScreen(
     Box(modifier.fillMaxSize().background(Color.Black)) {
         when (state.permissionStatus) {
             PermissionStatus.Pending -> PermissionsIntro(
+                // The camera may already be granted, for the QR code scan.
+                explainCamera = permissions.camera != CameraStatus.Granted,
                 // Below Android 13 there is nothing to ask for notifications.
                 explainNotifications = permissions.notifications != NotificationStatus.Granted,
                 onContinue = permissions::requestAll,
             )
             PermissionStatus.Denied -> PermissionsRationale(onOpenSettings = permissions::openSettings)
-            PermissionStatus.Granted -> CaptureContent(state, viewfinder)
+            PermissionStatus.Granted -> CaptureContent(state, viewfinder, onOpenSettings)
         }
     }
 }
 
 /** Viewfinder or black audio screen, with the camera controls laid over it. */
 @Composable
-private fun CaptureContent(state: CaptureState, viewfinder: @Composable (Modifier) -> Unit) {
+private fun CaptureContent(state: CaptureState, viewfinder: @Composable (Modifier) -> Unit, onOpenSettings: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         when (state.mode) {
             CaptureMode.Video -> viewfinder(Modifier.fillMaxSize())
@@ -99,12 +104,8 @@ private fun CaptureContent(state: CaptureState, viewfinder: @Composable (Modifie
                 Chronometer(state.elapsed, Modifier.align(Alignment.TopCenter).padding(top = 16.dp))
             }
             val messageModifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp, start = 24.dp, end = 24.dp)
-            when {
-                !state.hasKey -> ScreenMessage(stringResource(R.string.recording_unavailable), messageModifier)
-                else -> state.stopMessage?.let { reason -> StopMessage(reason, messageModifier) }
-            }
-            // Entry point for the settings to come (#9); it opens nothing yet.
-            IconButton(onClick = {}, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+            state.stopMessage?.let { reason -> StopMessage(reason, messageModifier) }
+            IconButton(onClick = onOpenSettings, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                 Icon(
                     painter = painterResource(R.drawable.ic_settings),
                     contentDescription = stringResource(R.string.settings),
@@ -238,9 +239,9 @@ private val CaptureMode.labelRes: Int
         CaptureMode.Audio -> R.string.mode_audio
     }
 
-/** First launch: what each permission is for, before Android asks for them one after the other. */
+/** After the Pairing: what each missing permission is for, before Android asks for them one after the other. */
 @Composable
-private fun PermissionsIntro(explainNotifications: Boolean, onContinue: () -> Unit) {
+private fun PermissionsIntro(explainCamera: Boolean, explainNotifications: Boolean, onContinue: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
@@ -253,7 +254,7 @@ private fun PermissionsIntro(explainNotifications: Boolean, onContinue: () -> Un
             textAlign = TextAlign.Center,
         )
         listOfNotNull(
-            R.string.permissions_intro_camera,
+            R.string.permissions_intro_camera.takeIf { explainCamera },
             R.string.permissions_intro_microphone,
             R.string.permissions_intro_notifications.takeIf { explainNotifications },
         ).forEach { line ->

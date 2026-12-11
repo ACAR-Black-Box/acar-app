@@ -10,10 +10,14 @@ class FakePermissionSource : PermissionSource {
         private set
     override var notifications by mutableStateOf(NotificationStatus.Denied)
         private set
+    override var camera by mutableStateOf(CameraStatus.NotAsked)
+        private set
 
     var requests = 0
         private set
     var notificationRequests = 0
+        private set
+    var cameraRequests = 0
         private set
     var settingsOpened = false
         private set
@@ -24,12 +28,19 @@ class FakePermissionSource : PermissionSource {
         requests++
     }
 
+    override fun requestCamera() {
+        cameraRequests++
+    }
+
     override fun requestNotifications() {
         notificationRequests++
     }
 
     override fun refresh() {
-        if (grantedInSettings) status = PermissionStatus.Granted
+        if (grantedInSettings) {
+            status = PermissionStatus.Granted
+            camera = CameraStatus.Granted
+        }
     }
 
     override fun openSettings() {
@@ -39,6 +50,16 @@ class FakePermissionSource : PermissionSource {
     /** The user answers the system dialog for the camera and the microphone. */
     fun answer(granted: Boolean) {
         status = if (granted) PermissionStatus.Granted else PermissionStatus.Denied
+        if (granted) camera = CameraStatus.Granted
+    }
+
+    /** The user answers the system dialog for the camera alone; after two refusals, Android stops asking. */
+    fun answerCamera(granted: Boolean) {
+        camera = when {
+            granted -> CameraStatus.Granted
+            camera == CameraStatus.Refused -> CameraStatus.RefusedForGood
+            else -> CameraStatus.Refused
+        }
     }
 
     /** The user answers the system dialog for notifications; after two refusals, Android stops asking. */

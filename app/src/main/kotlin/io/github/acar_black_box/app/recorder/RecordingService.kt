@@ -28,11 +28,12 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import io.github.acar_black_box.app.capture.RecordingControl
 import io.github.acar_black_box.app.capture.RecordingState
+import io.github.acar_black_box.app.pairing.AppPairing
 import io.github.acar_black_box.app.recording.CaptureMode
 import io.github.acar_black_box.app.recording.EncodedSample
 import io.github.acar_black_box.app.recording.HpkeSegmentSealer
 import io.github.acar_black_box.app.recording.RecordingWriter
-import io.github.acar_black_box.app.recording.SegmentSealer
+import io.github.acar_black_box.app.recording.SegmentQueue
 import io.github.acar_black_box.app.recording.SegmentWriter
 import io.github.acar_black_box.app.recording.StopReason
 import java.io.File
@@ -63,10 +64,9 @@ class RecordingService : LifecycleService(), RecordingControl {
     override var state: RecordingState by mutableStateOf(lastStop?.let(RecordingState::Stopped) ?: RecordingState.Idle)
         private set
 
-    override val hasKey: Boolean get() = RecordingKey.publicKey != null
-
     private lateinit var renderer: CameraRenderer
-    private lateinit var segments: SegmentWriter
+    private lateinit var pairing: AppPairing
+    private lateinit var segmentFolder: File
     private lateinit var orientation: OrientationEventListener
     private lateinit var wakeLock: PowerManager.WakeLock
 
@@ -81,15 +81,12 @@ class RecordingService : LifecycleService(), RecordingControl {
     override fun onCreate() {
         super.onCreate()
         renderer = CameraRenderer()
-        // Without a key, start() refuses to record: this sealer is never used.
-        val sealer = RecordingKey.publicKey?.let(::HpkeSegmentSealer)
-            ?: SegmentSealer { _, _ -> throw IllegalStateException("No key to seal Segments with") }
-        val directory = File(filesDir, "recordings")
-        segments = SegmentWriter(directory, sealer, freeSpace = ::freeSpace)
+        pairing = AppPairing.of(this)
+        segmentFolder = AppPairing.segmentFolder(this)
         if (!interruptedRecordingsClosed) {
             interruptedRecordingsClosed = true
             // No Recording can be running yet in this process: whatever is open was cut short.
-            writerThread.execute { segments.closeInterrupted() }
+            writerThread.execute { SegmentQueue(segmentFolder).closeInterrupted() }
         }
         orientation = object : OrientationEventListener(this) {
             override fun onOrientationChanged(degrees: Int) {
@@ -185,7 +182,8 @@ class RecordingService : LifecycleService(), RecordingControl {
         if (active != null || mode != CaptureMode.Video) return // Sound-only recording comes with #11.
         val camera = camera
         val cameraSize = cameraSize
-        if (!hasKey) return // The screen says why: see RecordingControl.hasKey.
+        // Without a Pairing there is nothing to seal Segments with; the viewfinder is not even shown.
+        val serverKey = pairing.pairing?.serverPublicKey ?: return
         if (camera == null || cameraSize == null) {
             state = RecordingState.Stopped(StopReason.Failure)
             return
@@ -221,7 +219,9 @@ class RecordingService : LifecycleService(), RecordingControl {
         state = RecordingState.Recording(mode, startedMark)
         // Creating the encoders and opening the microphone can take a while: not on the main thread.
         recording.onWriterThread {
-            writer = segments.start(mode, rotationDegrees, startedAt)
+            // Sealed for the server paired at the press, for the whole Recording.
+            writer = SegmentWriter(segmentFolder, HpkeSegmentSealer(serverKey), freeSpace = ::freeSpace)
+                .start(mode, rotationDegrees, startedAt)
             val encoder = VideoEncoder(VideoEncoder.sizeFor(cameraSize), this)
             video = encoder
             renderer.attachEncoder(encoder.inputSurface, encoder.size.width, encoder.size.height, encoder::onFrame)

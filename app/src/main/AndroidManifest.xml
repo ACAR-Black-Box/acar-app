@@ -17,6 +17,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- Keeps the capture running with the screen off. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Pairing with the server, then sending it the Segments (#10). -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- No Android backup: allowBackup covers Android 8 to 11, dataExtractionRules Android 12+. -->
     <application
@@ -24,19 +26,31 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.Acar">
 
         <!-- Portrait so the interface does not jump when the phone moves. Android 16+ ignores
-             this only on large screens, which are not the target. -->
+             this only on large screens, which are not the target. Single task: a Pairing link
+             opened from the browser reaches the running activity, Recording untouched. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:screenOrientation="portrait"
             tools:ignore="DiscouragedApi,LockedOrientationActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- The Pairing link, opened on the phone itself: acar://pair?v=1&... -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="pair"
+                    android:scheme="acar" />
             </intent-filter>
         </activity>
 
