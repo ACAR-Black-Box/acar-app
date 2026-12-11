@@ -29,5 +29,13 @@ Un court morceau d'un **Enregistrement**, numéroté à partir de 0, lisible seu
 _À éviter_ : morceau, chunk, fragment, bloc
 
 **Appairage** (`Pairing`) :
-Le lien établi entre l'app et un serveur en scannant le QR code de ce serveur ; il donne au téléphone de quoi chiffrer ses **Segments** pour ce serveur et les lui envoyer. Sans Appairage, l'app n'enregistre pas. Se désappairer efface les **Segments** pas encore envoyés, que plus personne ne pourrait envoyer.
+Le lien établi entre l'app et un serveur à partir du **Lien d'appairage** de ce serveur ; il donne au téléphone de quoi chiffrer ses **Segments** pour ce serveur et un **Jeton d'envoi** pour les lui envoyer. Sans Appairage, l'app n'enregistre pas. Une app n'est appairée qu'à un serveur à la fois. Se désappairer efface les **Segments** pas encore envoyés, que plus personne ne pourrait envoyer.
 _À éviter_ : connexion, connecté, lier, associer
+
+**Lien d'appairage** (`PairingLink`) :
+Le lien `acar://pair` qu'un serveur produit pour un seul **Appairage** et pour peu de temps ; il porte l'adresse du serveur, sa clé publique et un jeton à usage unique. On le scanne sous forme de QR code ou on l'ouvre directement sur le téléphone, et l'app demande toujours confirmation avant de s'en servir.
+_À éviter_ : QR (pour le contenu), code d'appairage, invitation
+
+**Jeton d'envoi** (`UploadToken`) :
+Le secret que le téléphone tire lui-même à l'**Appairage** et remet au serveur ; il lui permet d'envoyer ses **Segments**, et rien d'autre. Il ne quitte jamais le téléphone autrement que vers ce serveur.
+_À éviter_ : jeton d'accès, clé d'API, mot de passe
