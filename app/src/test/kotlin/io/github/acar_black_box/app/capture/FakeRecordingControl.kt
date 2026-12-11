@@ -8,10 +8,24 @@ import io.github.acar_black_box.app.recording.StopReason
 import kotlin.time.Duration
 import kotlin.time.TestTimeSource
 
-/** Stands in for the recording service: Recordings start and stop at once, on [clock]. */
-class FakeRecordingControl(private val clock: TestTimeSource) : RecordingControl {
+/**
+ * Stands in for the recording service: Recordings start and stop at once, on [clock].
+ *
+ * @param remembered the mode chosen at the last launch.
+ */
+class FakeRecordingControl(
+    private val clock: TestTimeSource,
+    remembered: CaptureMode = CaptureMode.Video,
+) : RecordingControl {
     override var state: RecordingState by mutableStateOf(RecordingState.Idle)
         private set
+
+    override var selectedMode: CaptureMode by mutableStateOf(remembered)
+        private set
+
+    override fun selectMode(mode: CaptureMode) {
+        selectedMode = mode
+    }
 
     val starts = mutableListOf<CaptureMode>()
     var stops = 0

@@ -67,17 +67,39 @@ class SegmentQueue(private val directory: File) {
 
     /**
      * Run at launch, before any Recording starts: throws away the temporary files left by a sudden
-     * stop, and closes every Recording still open as [RecordingEnd.Status.Interrupted].
+     * stop and what is left of a Recording whose erasing was cut short, and closes every Recording
+     * still open as [RecordingEnd.Status.Interrupted].
      */
     fun closeInterrupted() {
         val folders = directory.listFiles(File::isDirectory).orEmpty()
         folders.forEach { folder ->
             folder.listFiles { file -> file.name.endsWith(TEMPORARY_SUFFIX) }.orEmpty().forEach(File::delete)
-            if (folder.list().isNullOrEmpty()) folder.delete()
+            if (!File(folder, START).isFile) folder.deleteRecursively()
         }
         recordings().filter { it.end == null }.forEach { recording ->
             close(recording.start.recordingId, RecordingEnd(RecordingEnd.Status.Interrupted, recording.segments.size))
         }
+    }
+
+    /** Erases a Segment the server confirmed it keeps. */
+    fun delete(segment: StoredSegment) {
+        if (!segment.file.delete() && segment.file.exists()) throw IOException("Cannot delete ${segment.file}")
+        syncDirectory(segment.file.parentFile)
+    }
+
+    /**
+     * Erases the folder of a Recording the server knows all of. `start` goes first: should the phone
+     * stop halfway, what is left is no longer a Recording, and [closeInterrupted] throws it away.
+     */
+    fun deleteRecording(recordingId: UUID) {
+        val folder = folderOf(recordingId)
+        val start = File(folder, START)
+        if (start.exists()) {
+            if (!start.delete()) throw IOException("Cannot delete $start")
+            syncDirectory(folder)
+        }
+        if (!folder.deleteRecursively()) throw IOException("Cannot delete $folder")
+        syncDirectory(directory)
     }
 
     /** Erases every Recording and its Segments, sent or not. Never while a Recording is being written. */

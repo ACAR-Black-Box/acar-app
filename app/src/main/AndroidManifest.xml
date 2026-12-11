@@ -15,10 +15,14 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Catching up on the Segments outside a Recording, with the sending notification (#10). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- Keeps the capture running with the screen off. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Pairing with the server, then sending it the Segments (#10). -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Sending again as soon as the network is back. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- No Android backup: allowBackup covers Android 8 to 11, dataExtractionRules Android 12+. -->
     <application
@@ -60,5 +64,11 @@
             android:name=".recorder.RecordingService"
             android:exported="false"
             android:foregroundServiceType="camera|microphone" />
+
+        <!-- WorkManager's own service, for the sending work in the foreground: see UploadWorker. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
     </application>
 </manifest>

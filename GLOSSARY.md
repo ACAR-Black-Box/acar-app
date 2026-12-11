@@ -17,7 +17,7 @@ Une icône et un nom de lanceur, choisis ensemble dans les réglages à la place
 _À éviter_ : déguisement, skin, thème
 
 **Mode** (`CaptureMode`) :
-Ce que l'app capte : **Vidéo** (image et son) ou **Audio** (son seul, écran noir). L'utilisateur choisit le mode avant d'enregistrer.
+Ce que l'app capte : **Vidéo** (image et son) ou **Audio** (son seul, écran noir, caméra fermée). L'utilisateur choisit le mode avant d'enregistrer, et l'app retient le dernier choisi d'un lancement à l'autre.
 _À éviter_ : type d'enregistrement, format
 
 **Enregistrement** (`Recording`) :
@@ -27,6 +27,14 @@ _À éviter_ : session, session d'enregistrement, capture, prise
 **Segment** (`Segment`) :
 Un court morceau d'un **Enregistrement**, numéroté à partir de 0, lisible seul une fois déchiffré. C'est l'unité qu'on chiffre, qu'on garde sur le téléphone et qu'on envoie.
 _À éviter_ : morceau, chunk, fragment, bloc
+
+**Accusé de réception** (`Receipt`) :
+La réponse par laquelle le serveur appairé confirme qu'il garde un **Segment** et sait le déchiffrer, en renvoyant son hash. C'est la seule chose qui autorise le téléphone à effacer ce Segment.
+_À éviter_ : ack, confirmation, reçu
+
+**Segment refusé** :
+Un **Segment** que le serveur a refusé pour une raison que le renvoyer ne changera pas : illisible, en contradiction avec ce qu'il garde déjà. Le téléphone le garde, puisque seul un **Accusé de réception** permet de l'effacer, mais il cesse de l'envoyer ; il le retente une seule fois, au lancement suivant de l'app.
+_À éviter_ : Segment rejeté, Segment en échec
 
 **Appairage** (`Pairing`) :
 Le lien établi entre l'app et un serveur à partir du **Lien d'appairage** de ce serveur ; il donne au téléphone de quoi chiffrer ses **Segments** pour ce serveur et un **Jeton d'envoi** pour les lui envoyer. Sans Appairage, l'app n'enregistre pas. Une app n'est appairée qu'à un serveur à la fois. Se désappairer efface les **Segments** pas encore envoyés, que plus personne ne pourrait envoyer.

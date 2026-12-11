@@ -40,19 +40,21 @@ const val SERVER_TUTORIAL_URL = "https://github.com/ACAR-Black-Box/acar-server"
  * then confirm. Unlike the viewfinder, this screen names the server openly (ADR 0001).
  *
  * @param qrScanner shows the camera and reports the text of each QR code it reads.
+ * @param unpairedByServer the server ended the last Pairing by revoking this phone (ADR 0004).
  */
 @Composable
 fun PairingScreen(
     flow: PairingFlow,
     permissions: PermissionSource,
     qrScanner: @Composable (Modifier, onRead: (String) -> Unit) -> Unit,
+    unpairedByServer: Boolean,
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(permissions.camera) { flow.onCameraChanged() }
     val scope = rememberCoroutineScope()
     Box(modifier.fillMaxSize().background(Color.Black)) {
         when (val step = flow.step) {
-            is PairingStep.Start -> Start(flow, step.problem)
+            is PairingStep.Start -> Start(flow, step.problem, unpairedByServer)
             PairingStep.Scanning -> Scanning(qrScanner, onRead = flow::read, onCancel = flow::cancel)
             is PairingStep.Confirming -> Confirming(
                 address = step.link.address,
@@ -72,9 +74,10 @@ fun PairingScreen(
 }
 
 @Composable
-private fun Start(flow: PairingFlow, problem: ScanProblem?) {
+private fun Start(flow: PairingFlow, problem: ScanProblem?, unpairedByServer: Boolean) {
     val uriHandler = LocalUriHandler.current
     Page {
+        if (unpairedByServer) Body(stringResource(R.string.pairing_unpaired_by_server))
         Title(stringResource(R.string.pairing_title))
         Body(stringResource(R.string.pairing_explanation))
         val message = when {

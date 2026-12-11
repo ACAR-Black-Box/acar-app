@@ -200,17 +200,19 @@ internal class AudioEncoder private constructor(
         private const val TAG = "AudioEncoder"
 
         /**
-         * Opens the microphone, or returns null if it cannot be opened: the Recording then goes on
-         * with images only.
+         * Opens the microphone, or returns null if it cannot be opened.
+         *
+         * @param source which microphone: [MediaRecorder.AudioSource.CAMCORDER], facing like the
+         *   camera, in Video; [MediaRecorder.AudioSource.MIC], the main one, in Audio.
          */
         @SuppressLint("MissingPermission") // The screen only records once the microphone is granted.
-        fun open(listener: EncoderListener): AudioEncoder? {
+        fun open(listener: EncoderListener, source: Int): AudioEncoder? {
             for (sampleRate in listOf(48_000, 44_100)) {
                 val minBuffer = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
                 if (minBuffer <= 0) continue
                 val record = try {
                     AudioRecord(
-                        MediaRecorder.AudioSource.CAMCORDER, sampleRate, AudioFormat.CHANNEL_IN_MONO,
+                        source, sampleRate, AudioFormat.CHANNEL_IN_MONO,
                         AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuffer, CHUNK_BYTES) * 4,
                     )
                 } catch (e: IllegalArgumentException) {
@@ -220,7 +222,7 @@ internal class AudioEncoder private constructor(
                 if (record.state == AudioRecord.STATE_INITIALIZED) return AudioEncoder(record, sampleRate, listener)
                 record.release()
             }
-            Log.w(TAG, "The microphone cannot be opened: recording images only")
+            Log.w(TAG, "The microphone cannot be opened")
             return null
         }
     }

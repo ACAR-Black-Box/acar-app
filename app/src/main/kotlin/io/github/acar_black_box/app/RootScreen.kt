@@ -8,6 +8,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +29,8 @@ import io.github.acar_black_box.app.pairing.IncomingLinks
 import io.github.acar_black_box.app.pairing.PairingFlow
 import io.github.acar_black_box.app.pairing.PairingScreen
 import io.github.acar_black_box.app.settings.SettingsScreen
+import io.github.acar_black_box.app.upload.UploadStatus
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
@@ -35,6 +38,7 @@ import kotlinx.coroutines.launch
  * Decides what the app shows: the pairing screen as long as it is not paired, then the permissions
  * explanation and the viewfinder, and the settings when the viewfinder's gear opens them.
  *
+ * @param uploads what waits to be sent, and why: on the viewfinder and in the settings.
  * @param links Pairing links opened on the phone; one arriving once paired changes nothing.
  * @param viewfinder draws the camera preview: see [CaptureScreen].
  * @param qrScanner shows the camera and reports the text of each QR code it reads.
@@ -44,12 +48,14 @@ fun RootScreen(
     pairing: AppPairing,
     permissions: PermissionSource,
     recording: RecordingControl,
+    uploads: StateFlow<UploadStatus>,
     links: IncomingLinks,
     viewfinder: @Composable (Modifier) -> Unit,
     qrScanner: @Composable (Modifier, onRead: (String) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val paired = pairing.pairing
+    val uploadStatus by uploads.collectAsState()
     val isRecording = recording.state is RecordingState.Recording
     // A fresh flow each time the app becomes unpaired: it starts again from the pairing screen.
     val flow = remember(pairing, permissions, paired == null) { PairingFlow(pairing, permissions) }
@@ -75,16 +81,18 @@ fun RootScreen(
 
     Box(modifier.fillMaxSize()) {
         when {
-            paired == null -> PairingScreen(flow, permissions, qrScanner)
+            paired == null -> PairingScreen(flow, permissions, qrScanner, unpairedByServer = pairing.unpairedByServer)
             showingSettings -> SettingsScreen(
                 pairing = paired,
                 appPairing = pairing,
                 isRecording = isRecording,
+                uploads = uploadStatus,
                 onBack = { showingSettings = false },
             )
             else -> CaptureScreen(
                 permissions = permissions,
                 recording = recording,
+                uploads = uploadStatus,
                 viewfinder = viewfinder,
                 onOpenSettings = { showingSettings = true },
             )

@@ -2,6 +2,9 @@ package io.github.acar_black_box.app.capture
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -19,6 +22,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.acar_black_box.app.recording.CaptureMode
 import io.github.acar_black_box.app.recording.StopReason
+import io.github.acar_black_box.app.upload.UploadStatus
+import io.github.acar_black_box.app.upload.WaitCause
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -37,14 +42,16 @@ class CaptureScreenTest {
 
     private val permissions = FakePermissionSource()
     private val clock = TestTimeSource()
-    private val recording = FakeRecordingControl(clock)
+    private var recording = FakeRecordingControl(clock)
     private var settingsOpened = 0
+    private var uploads by mutableStateOf(UploadStatus())
 
     private fun showCaptureScreen() {
         compose.setContent {
             CaptureScreen(
                 permissions = permissions,
                 recording = recording,
+                uploads = uploads,
                 viewfinder = { modifier -> Box(modifier.testTag(VIEWFINDER)) },
                 onOpenSettings = { settingsOpened++ },
             )
@@ -157,13 +164,64 @@ class CaptureScreenTest {
     }
 
     @Test
-    fun `the record button stays disabled in Audio, until sound-only recording exists`() {
+    fun `in Audio, the record button starts an Audio Recording`() {
         showCaptureScreenWithPermissions()
 
         compose.onNodeWithText("Audio").performClick()
+        compose.onNodeWithContentDescription("Start recording").assertIsEnabled().performClick()
 
-        compose.onNodeWithContentDescription("Start recording").assertIsNotEnabled().performClick()
-        assertEquals(emptyList<CaptureMode>(), recording.starts)
+        assertEquals(listOf(CaptureMode.Audio), recording.starts)
+        compose.onNodeWithContentDescription("Stop recording").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Audio mode").assertIsDisplayed()
+    }
+
+    @Test
+    fun `choosing a mode hands it to the recorder, which opens or closes the camera`() {
+        showCaptureScreenWithPermissions()
+
+        compose.onNodeWithText("Audio").performClick()
+        assertEquals(CaptureMode.Audio, recording.selectedMode)
+
+        compose.onNodeWithText("Video").performClick()
+        assertEquals(CaptureMode.Video, recording.selectedMode)
+    }
+
+    @Test
+    fun `the screen opens on the mode the recorder remembers from the last launch`() {
+        recording = FakeRecordingControl(clock, remembered = CaptureMode.Audio)
+
+        showCaptureScreenWithPermissions()
+
+        compose.onNodeWithContentDescription("Audio mode").assertIsDisplayed()
+        compose.onNodeWithTag(VIEWFINDER).assertDoesNotExist()
+        compose.onNodeWithText("the notification is the only sign", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `remembered in Audio but without notifications, the screen opens on why they are needed`() {
+        recording = FakeRecordingControl(clock, remembered = CaptureMode.Audio)
+
+        showCaptureScreenWithPermissions(notifications = NotificationStatus.Denied)
+
+        compose.onNodeWithText("the notification is the only sign", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Allow notifications").performClick()
+        permissions.answerNotifications(granted = true)
+
+        compose.onNodeWithText("the notification is the only sign", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Audio mode").assertIsDisplayed()
+        assertEquals(CaptureMode.Audio, recording.selectedMode)
+    }
+
+    @Test
+    fun `remembered in Audio but without notifications, giving up on Audio switches to Video`() {
+        recording = FakeRecordingControl(clock, remembered = CaptureMode.Audio)
+        showCaptureScreenWithPermissions(notifications = NotificationStatus.Denied)
+
+        compose.onNodeWithText("Cancel").performClick()
+
+        compose.onNodeWithText("the notification is the only sign", substring = true).assertDoesNotExist()
+        compose.onNodeWithTag(VIEWFINDER).assertIsDisplayed()
+        assertEquals(CaptureMode.Video, recording.selectedMode)
     }
 
     @Test
@@ -244,6 +302,33 @@ class CaptureScreenTest {
     }
 
     @Test
+    fun `when the microphone or an encoder fails in Audio, the screen speaks of the microphone`() {
+        showCaptureScreenWithPermissions()
+        compose.onNodeWithText("Audio").performClick()
+        compose.onNodeWithContentDescription("Start recording").performClick()
+
+        recording.stoppedBy(StopReason.Failure)
+
+        compose.onNodeWithText("the microphone or the encoder failed", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("camera", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "fr")
+    fun `on a phone in French, a failure says what failed, in French`() {
+        showCaptureScreenWithPermissions()
+        compose.onNodeWithContentDescription("Démarrer l’enregistrement").performClick()
+        recording.stoppedBy(StopReason.Failure)
+        compose.onNodeWithText("la caméra ou l’encodage a lâché", substring = true).assertIsDisplayed()
+
+        compose.onNodeWithText("Audio").performClick()
+        compose.onNodeWithContentDescription("Démarrer l’enregistrement").performClick()
+        recording.stoppedBy(StopReason.Failure)
+
+        compose.onNodeWithText("le micro ou l’encodage a lâché", substring = true).assertIsDisplayed()
+    }
+
+    @Test
     fun `a settings gear is on the viewfinder screen, like in any camera app`() {
         showCaptureScreenWithPermissions()
 
@@ -253,7 +338,7 @@ class CaptureScreenTest {
     }
 
     @Test
-    fun `nothing on the screen mentions a server, sending or pairing`() {
+    fun `while nothing waits to be sent, nothing on the screen mentions a server, sending or pairing`() {
         showCaptureScreen()
         val seen = mutableSetOf<String>()
 
@@ -275,6 +360,65 @@ class CaptureScreenTest {
         assertTrue("the screen shows nothing to check", seen.isNotEmpty())
         val revealing = seen.filter { text -> REVEALING_WORDS.any { text.contains(it, ignoreCase = true) } }
         assertTrue("revealing texts: $revealing", revealing.isEmpty())
+    }
+
+    @Test
+    fun `when nothing waits to be sent, the viewfinder says nothing about it`() {
+        showCaptureScreenWithPermissions()
+
+        compose.onNodeWithText("Segment", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the viewfinder tells how many Segments wait, during a Recording or not`() {
+        showCaptureScreenWithPermissions()
+
+        uploads = UploadStatus(waiting = 1)
+        compose.onNodeWithText("1 Segment waiting").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Start recording").performClick()
+        uploads = UploadStatus(waiting = 12)
+        compose.onNodeWithText("12 Segments waiting").assertIsDisplayed()
+
+        uploads = UploadStatus()
+        compose.onNodeWithText("Segment", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the viewfinder tells why Segments wait, when it is known`() {
+        showCaptureScreenWithPermissions()
+        val causes = mapOf(
+            WaitCause.NoNetwork to "3 Segments waiting · no network",
+            WaitCause.ServerFull to "3 Segments waiting · server full",
+            WaitCause.ServerOutdated to "3 Segments waiting · server needs an update",
+            WaitCause.PhoneUnknown to "3 Segments waiting · server no longer recognizes this phone",
+        )
+
+        causes.forEach { (cause, text) ->
+            uploads = UploadStatus(waiting = 3, cause = cause)
+            compose.onNodeWithText(text).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `the viewfinder counts refused Segments apart`() {
+        showCaptureScreenWithPermissions()
+
+        uploads = UploadStatus(waiting = 2, refused = 1)
+        compose.onNodeWithText("2 Segments waiting · 1 Segment refused").assertIsDisplayed()
+
+        uploads = UploadStatus(refused = 4)
+        compose.onNodeWithText("4 Segments refused").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "fr")
+    fun `on a phone in French, the line of Segments waiting speaks French`() {
+        showCaptureScreenWithPermissions()
+
+        uploads = UploadStatus(waiting = 3, refused = 2, cause = WaitCause.ServerFull)
+
+        compose.onNodeWithText("3 Segments en attente · serveur plein · 2 Segments refusés").assertIsDisplayed()
     }
 
     @Test

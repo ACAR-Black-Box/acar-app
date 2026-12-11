@@ -24,6 +24,9 @@ class AppPairing(
 ) {
     val pairing: Pairing? get() = store.pairing
 
+    /** Whether the server ended the last Pairing by revoking this phone; observable, like [pairing]. */
+    val unpairedByServer: Boolean get() = store.unpairedByServer
+
     /**
      * Sends [attempt] to its server; once the server agrees, the app is paired. Not cancellable:
      * should the screen go away meanwhile (activity recreated), a Device the server created is
@@ -45,12 +48,14 @@ class AppPairing(
 
     /**
      * Forgets the Pairing and erases the Segments waiting to be sent: sealed for this server and
-     * without an Upload token, nobody could ever send them. Local only, the server is not told;
-     * also what to do once the server says this phone was revoked (#10).
+     * without an Upload token, nobody could ever send them. Local only, the server is not told.
+     * Never while a Recording is being written.
+     *
+     * @param byServer the server answered that this phone was revoked (ADR 0004).
      */
-    suspend fun unpair() = withContext(Dispatchers.IO) {
+    suspend fun unpair(byServer: Boolean = false) = withContext(Dispatchers.IO) {
         segments.deleteAll()
-        store.forget()
+        store.forget(byServer)
     }
 
     companion object {

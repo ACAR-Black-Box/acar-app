@@ -1,5 +1,6 @@
 package io.github.acar_black_box.app.recording
 
+import androidx.media3.common.MimeTypes
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -200,6 +201,72 @@ class SegmentWriterTest {
     }
 
     @Test
+    fun `in Audio, a new Segment starts on the first AAC frame 2 seconds or more after the start of the current one`() {
+        val startedAt = Instant.parse("2026-12-10T08:00:00Z")
+        val recording = writer().start(CaptureMode.Audio, rotationDegrees = 0, startedAt = startedAt)
+
+        // AAC frames last 1024/48000 s, about 21.3 ms: frame 94 starts at 2.005 s, frame 188 at 4.011 s.
+        SampleFeed(keyFrameInterval = 2.seconds, withVideo = false).feed(recording, until = 5.seconds)
+        recording.finish()
+
+        val stored = SegmentQueue(folder.root).recordings().single()
+        assertEquals(CaptureMode.Audio, stored.start.mode)
+        // The last one, shorter, is counted too.
+        assertEquals(RecordingEnd(RecordingEnd.Status.Finished, 3), stored.end)
+        val segments = stored.segments.map { keys.open(it.file) }
+        assertEquals(listOf(0, 1, 2), segments.map { it.header.index })
+        assertEquals(List(3) { CaptureMode.Audio }, segments.map { it.header.mode })
+        assertEquals(
+            listOf(startedAt, startedAt.plusMillis(2005), startedAt.plusMillis(4010)),
+            segments.map { it.header.capturedAt },
+        )
+        assertEquals(
+            listOf(SampleFeed.audioFrameIds(0, 94), SampleFeed.audioFrameIds(94, 188), SampleFeed.audioFrameIds(188, 235)),
+            segments.map { Mp4.read(it.content).audio.map(Mp4.Sample::id) },
+        )
+    }
+
+    @Test
+    fun `in Audio, each Segment opens alone with a single AAC track, its frames in place from its own start`() {
+        val recording = writer().start(CaptureMode.Audio, rotationDegrees = 0, startedAt = Instant.now())
+        SampleFeed(keyFrameInterval = 2.seconds, withVideo = false).feed(recording, until = 7.seconds)
+        recording.finish()
+        val files = SegmentQueue(folder.root).recordings().single().segments.map { it.file }
+
+        val mp4s = files.map { file ->
+            val alone = folder.newFolder().resolve("segment").apply { writeBytes(file.readBytes()) }
+            Mp4.read(HpkeSegmentOpener(keys.privateKey).open(alone.readBytes()).content)
+        }
+
+        mp4s.forEach { mp4 -> assertEquals(listOf(MimeTypes.AUDIO_AAC), mp4.tracks.map { it.format.sampleMimeType }) }
+        // Every frame is in exactly one Segment, in order: they join without a gap.
+        assertEquals(SampleFeed.audioIds(0.seconds, 7.seconds), mp4s.flatMap { mp4 -> mp4.audio.map(Mp4.Sample::id) })
+        mp4s.forEach { mp4 ->
+            val start = mp4.audio.first().id.removePrefix("a").toLong()
+            mp4.audio.forEach { sample ->
+                val capturedAt = sample.id.removePrefix("a").toLong()
+                assertEquals((capturedAt - start).toDouble(), sample.timeUs.toDouble(), 100.0)
+            }
+        }
+    }
+
+    @Test
+    fun `in Audio, under 200 MB of free space, the Recording stops cleanly as finished, keeping every Segment`() {
+        val recording = writer().start(CaptureMode.Audio, rotationDegrees = 0, startedAt = Instant.now())
+        SampleFeed(keyFrameInterval = 2.seconds, withVideo = false).feed(recording, until = 5.seconds)
+
+        freeSpace = 199L * 1024 * 1024
+        val stop = SampleFeed(keyFrameInterval = 2.seconds, from = 5.seconds, withVideo = false).feed(recording, until = 9.seconds)
+
+        assertEquals(StopReason.LowStorage, stop)
+        val stored = SegmentQueue(folder.root).recordings().single()
+        assertEquals(RecordingEnd.Status.Finished, stored.end?.status)
+        assertEquals(stored.end?.segmentCount, stored.segments.size)
+        assertEquals((0 until stored.segments.size).toList(), stored.segments.map { it.index })
+        assertTrue(stored.segments.size >= 3)
+    }
+
+    @Test
     fun `without sound, each Segment is stored as soon as the next key frame arrives`() {
         val recording = writer().start(CaptureMode.Video, rotationDegrees = 0, startedAt = Instant.now())
 
@@ -220,6 +287,7 @@ private class SampleFeed(
     private val audioLag: Duration = 100.milliseconds,
     private val from: Duration = Duration.ZERO,
     private val withAudio: Boolean = true,
+    private val withVideo: Boolean = true,
 ) {
 
     /** Delivers every sample captured before [until], audio lagging behind video like a real encoder. */
@@ -228,7 +296,7 @@ private class SampleFeed(
     /** Same, through [write]. */
     fun feed(write: (EncodedSample) -> StopReason?, until: Duration): StopReason? {
         val framesPerKeyFrame = keyFrameInterval.inWholeMilliseconds * 30 / 1000
-        val video = videoTimes(until).mapIndexed { frame, pts ->
+        val video = videoTimes(until).filter { withVideo }.mapIndexed { frame, pts ->
             val isKeyFrame = frame % framesPerKeyFrame == 0L
             pts to EncodedSample(VIDEO, pts, isKeyFrame, videoData(pts, isKeyFrame))
         }
@@ -274,6 +342,10 @@ private class SampleFeed(
 
         fun audioIds(from: Duration, until: Duration): List<String> =
             audioTimes(until).filter { it >= from.inWholeMicroseconds }.map { "a$it" }.toList()
+
+        /** Ids of the AAC frames numbered [from] (included) to [until] (excluded). */
+        fun audioFrameIds(from: Int, until: Int): List<String> =
+            (from until until).map { "a${it.toLong() * 1024 * 1_000_000 / 48_000}" }
 
         // An Annex B NAL unit: start code, IDR or non-IDR slice, then the id.
         private fun videoData(pts: Long, isKeyFrame: Boolean) =

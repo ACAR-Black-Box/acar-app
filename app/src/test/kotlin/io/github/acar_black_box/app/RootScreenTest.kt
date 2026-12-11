@@ -57,6 +57,8 @@ import io.github.acar_black_box.app.pairing.PairingClient
 import io.github.acar_black_box.app.pairing.PairingStore
 import io.github.acar_black_box.app.pairing.newHttpClient
 import io.github.acar_black_box.app.recording.SegmentQueue
+import io.github.acar_black_box.app.upload.SegmentUploader
+import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -104,6 +106,7 @@ class RootScreenTest {
     }
 
     private var app: AppPairing? by mutableStateOf(null)
+    private lateinit var uploader: SegmentUploader
 
     /** A new launch of the app: everything is read again from storage. */
     private fun launchApp() {
@@ -113,6 +116,7 @@ class RootScreenTest {
             segments = SegmentQueue(segmentFolder),
             clock = Clock.fixed(PAIRED_AT, ZoneOffset.UTC),
         )
+        uploader = SegmentUploader(SegmentQueue(segmentFolder), app!!, newHttpClient())
         if (contentSet) return
         contentSet = true
         compose.setContent {
@@ -123,6 +127,7 @@ class RootScreenTest {
                         pairing = pairing,
                         permissions = permissions,
                         recording = recording,
+                        uploads = uploader.status,
                         links = links,
                         viewfinder = { modifier -> Box(modifier.testTag(VIEWFINDER)) },
                         qrScanner = scanner.slot,
@@ -505,6 +510,54 @@ class RootScreenTest {
         waitForTag(VIEWFINDER)
         compose.onNodeWithContentDescription("Settings").performClick()
         compose.onNodeWithText("Pixel de Dominique", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `the viewfinder and the settings tell how many Segments wait and why`() {
+        launchPaired()
+        segmentsWaiting(2)
+        server.enqueue(MockResponse.Builder().code(507).body("""{"error":"storage_full"}""").build())
+
+        runBlocking { uploader.send() }
+
+        waitForText("2 Segments waiting · server full")
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("2 Segments waiting · server full").assertIsDisplayed()
+    }
+
+    @Test
+    fun `when the server says this phone was revoked, the app goes back to the pairing screen and says so`() {
+        launchPaired()
+        segmentsWaiting(3)
+        server.enqueue(MockResponse.Builder().code(401).body("""{"error":"device_revoked"}""").build())
+
+        runBlocking { uploader.send() }
+
+        waitForText("This phone was unpaired by the server.")
+        compose.onNodeWithText("Pair with your server").assertIsDisplayed()
+        compose.onNodeWithTag(VIEWFINDER).assertDoesNotExist()
+        assertEquals(emptyList<StoredRecording>(), SegmentQueue(segmentFolder).recordings())
+
+        launchApp()
+        waitForText("This phone was unpaired by the server.")
+    }
+
+    @Test
+    fun `once paired again, the app no longer says the server unpaired it`() {
+        launchPaired()
+        server.enqueue(MockResponse.Builder().code(401).body("""{"error":"device_revoked"}""").build())
+        segmentsWaiting(1)
+        runBlocking { uploader.send() }
+        waitForText("This phone was unpaired by the server.")
+        server.enqueue(MockResponse.Builder().code(201).body("""{"name":"Pixel de Dominique"}""").build())
+
+        scan(pairingLink(token = "nouveau-jeton"))
+        compose.onNodeWithText("Pair").performClick()
+        waitForTag(VIEWFINDER)
+
+        compose.onNodeWithText("unpaired by the server", substring = true).assertDoesNotExist()
+        launchApp()
+        compose.onNodeWithText("unpaired by the server", substring = true).assertDoesNotExist()
     }
 
     /** Launches the app and pairs it with [server], which calls this phone "Pixel de Camille". */

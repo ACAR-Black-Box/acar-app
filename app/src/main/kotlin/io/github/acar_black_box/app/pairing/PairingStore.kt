@@ -44,6 +44,13 @@ class PairingStore(private val file: File, private val aead: Aead) {
     var pairing: Pairing? by mutableStateOf(load())
         private set
 
+    /** Marks that the server ended the last Pairing, until the next one: see [forget]. */
+    private val revokedMarker = File(file.parentFile, file.name + "-revoked")
+
+    /** Whether the server ended the last Pairing, by revoking this phone; false once paired again. */
+    var unpairedByServer: Boolean by mutableStateOf(revokedMarker.exists())
+        private set
+
     fun save(pairing: Pairing) {
         val json = JSONObject()
             .put(ADDRESS, pairing.address)
@@ -52,11 +59,16 @@ class PairingStore(private val file: File, private val aead: Aead) {
             .put(DEVICE_NAME, pairing.deviceName)
             .put(PAIRED_AT, pairing.pairedAt.toEpochMilli())
         writeAtomically(aead.encrypt(json.toString().toByteArray(Charsets.UTF_8), ASSOCIATED_DATA))
+        revokedMarker.delete()
+        unpairedByServer = false
         this.pairing = pairing
     }
 
-    fun forget() {
+    /** @param byServer the server revoked this phone: the app says so until it is paired again. */
+    fun forget(byServer: Boolean = false) {
+        if (byServer) revokedMarker.createNewFile()
         if (file.exists() && !file.delete()) throw IOException("Cannot delete the Pairing")
+        unpairedByServer = byServer
         pairing = null
     }
 

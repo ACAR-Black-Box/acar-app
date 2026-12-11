@@ -27,6 +27,7 @@
 
     <string name="recording_stopped_low_storage">Recording stopped: the phone is almost full. Everything recorded so far is kept.</string>
     <string name="recording_stopped_failure">Recording stopped: the camera or the encoder failed. Everything recorded so far is kept.</string>
+    <string name="recording_stopped_failure_audio">Recording stopped: the microphone or the encoder failed. Everything recorded so far is kept.</string>
 
     <string name="pairing_title">Pair with your server</string>
     <string name="pairing_explanation">ACAR keeps your recordings on a server you install yourself. Show a pairing QR code in your server\'s web interface, then scan it.</string>
@@ -59,7 +60,27 @@
     <string name="unpair_nothing_pending">This phone will not be able to record until it is paired again.</string>
     <string name="unpair_revoke">Remember to revoke this device in your server\'s web interface.</string>
 
+    <plurals name="upload_waiting">
+        <item quantity="one">%d Segment waiting</item>
+        <item quantity="other">%d Segments waiting</item>
+    </plurals>
+    <plurals name="upload_refused">
+        <item quantity="one">%d Segment refused</item>
+        <item quantity="other">%d Segments refused</item>
+    </plurals>
+    <string name="upload_cause_no_network">no network</string>
+    <string name="upload_cause_server_full">server full</string>
+    <string name="upload_cause_server_outdated">server needs an update</string>
+    <string name="upload_cause_phone_unknown">server no longer recognizes this phone</string>
+    <string name="pairing_unpaired_by_server">This phone was unpaired by the server.</string>
+
     <string name="notification_channel">Recording</string>
     <string name="notification_title">Recording in progress</string>
     <string name="notification_stop">Stop</string>
+
+    <string name="upload_notification_channel">Sending</string>
+    <plurals name="upload_notification">
+        <item quantity="one">Sending: %d Segment waiting</item>
+        <item quantity="other">Sending: %d Segments waiting</item>
+    </plurals>
 </resources>

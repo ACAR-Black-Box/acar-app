@@ -76,6 +76,7 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.androidx.lifecycle.service)
+    implementation(libs.androidx.work.runtime)
     implementation(libs.media3.container)
     implementation(libs.media3.muxer)
     implementation(libs.tink.android)
