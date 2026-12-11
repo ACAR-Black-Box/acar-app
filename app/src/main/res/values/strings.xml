@@ -27,6 +27,7 @@
 
     <string name="recording_stopped_low_storage">Recording stopped: the phone is almost full. Everything recorded so far is kept.</string>
     <string name="recording_stopped_failure">Recording stopped: the camera or the encoder failed. Everything recorded so far is kept.</string>
+    <string name="recording_stopped_failure_audio">Recording stopped: the microphone or the encoder failed. Everything recorded so far is kept.</string>
 
     <string name="pairing_title">Pair with your server</string>
     <string name="pairing_explanation">ACAR keeps your recordings on a server you install yourself. Show a pairing QR code in your server\'s web interface, then scan it.</string>

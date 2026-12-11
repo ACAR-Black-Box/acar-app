@@ -23,13 +23,27 @@ import io.github.acar_black_box.app.recording.CaptureMode
 
 /**
  * The visible activity's link to the [RecordingService]: bound while the activity is started, so
- * that the service opens the camera for the viewfinder and reports the Recording in progress.
+ * that the service opens the camera for the viewfinder, in Video, and reports the Recording in
+ * progress.
  */
 class RecordingConnection internal constructor(private val context: Context) : RecordingControl {
     var service: RecordingService? by mutableStateOf(null)
         private set
 
     override val state: RecordingState get() = service?.state ?: RecordingState.Idle
+
+    private val selected = SelectedMode.of(context)
+
+    override val selectedMode: CaptureMode get() = selected.mode
+
+    /** Through the service once bound, so that it opens or closes the camera. Not during a Recording. */
+    override fun selectMode(mode: CaptureMode) {
+        val service = service
+        when {
+            service != null -> service.selectMode(mode)
+            !RecordingService.isRecording -> selected.select(mode)
+        }
+    }
 
     override fun start(mode: CaptureMode) {
         service?.start(mode)

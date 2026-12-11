@@ -17,7 +17,7 @@ Une icône et un nom de lanceur, choisis ensemble dans les réglages à la place
 _À éviter_ : déguisement, skin, thème
 
 **Mode** (`CaptureMode`) :
-Ce que l'app capte : **Vidéo** (image et son) ou **Audio** (son seul, écran noir). L'utilisateur choisit le mode avant d'enregistrer.
+Ce que l'app capte : **Vidéo** (image et son) ou **Audio** (son seul, écran noir, caméra fermée). L'utilisateur choisit le mode avant d'enregistrer, et l'app retient le dernier choisi d'un lancement à l'autre.
 _À éviter_ : type d'enregistrement, format
 
 **Enregistrement** (`Recording`) :

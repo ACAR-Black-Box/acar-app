@@ -19,9 +19,10 @@ Un fichier Segment est un en-tête en clair suivi du chiffré HPKE :
 
 - HPKE (RFC 9180), mode base, suite DHKEM(X25519, HKDF-SHA256) / HKDF-SHA256 / AES-256-GCM, un contexte par Segment.
 - `info` = les 34 octets de l'en-tête ; données associées (`aad`) vides. Modifier un seul octet de l'en-tête rend le Segment impossible à ouvrir.
-- Le contenu clair est un MP4 complet et autonome : une piste H.264 qui commence sur une image clé, une piste AAC si le son existe, la rotation de l'Enregistrement dans la matrice de la piste vidéo.
+- Le contenu clair est un MP4 complet et autonome. En Vidéo : une piste H.264 qui commence sur une image clé, une piste AAC si le son existe, la rotation de l'Enregistrement dans la matrice de la piste vidéo. En Audio : une seule piste AAC (AAC-LC mono, 64 kb/s), sans piste vidéo ni rotation.
 - Le SHA-256 du Segment est calculé sur le fichier entier, tel qu'il est envoyé.
-- Un Segment commence sur la première image clé passé 2 s ; le son y est coupé pile à l'horodatage de cette image clé : une trame AAC qui commence avant reste dans le Segment précédent, celle qui commence à cet instant ou après ouvre le suivant. Les Segments d'un Enregistrement se recollent ainsi sans trou ni décalage (`ffmpeg -f concat -c copy`). Dans un MP4, le décalage du son par rapport à l'image s'exprime au 1/10 000 s près.
+- En Vidéo, un Segment commence sur la première image clé passé 2 s ; le son y est coupé pile à l'horodatage de cette image clé : une trame AAC qui commence avant reste dans le Segment précédent, celle qui commence à cet instant ou après ouvre le suivant. Les Segments d'un Enregistrement se recollent ainsi sans trou ni décalage (`ffmpeg -f concat -c copy`). Dans un MP4, le décalage du son par rapport à l'image s'exprime au 1/10 000 s près.
+- En Audio, toute trame AAC se lit seule : le premier Segment commence sur la première trame AAC, et un Segment commence sur la première trame AAC dont l'horodatage est à 2 s ou plus du début du Segment en cours. Chaque trame est dans un seul Segment, et la dernière d'un Segment dure jusqu'au début du suivant : les Segments se recollent sans trou ni recouvrement.
 
 Côté Go : `crypto/hpke`, `info` = en-tête, `aad` vide.
 

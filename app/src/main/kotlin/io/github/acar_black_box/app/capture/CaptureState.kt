@@ -12,7 +12,10 @@ import kotlinx.coroutines.delay
 import kotlin.time.Duration
 import kotlin.time.TimeMark
 
-/** State of the capture screen: what the user sees and may do next. */
+/**
+ * State of the capture screen: what the user sees and may do next. The mode chosen is the
+ * recorder's, which remembers it from one launch to the next.
+ */
 @Stable
 class CaptureState(
     private val permissions: PermissionSource,
@@ -20,10 +23,8 @@ class CaptureState(
 ) {
     val permissionStatus: PermissionStatus get() = permissions.status
 
-    private var selectedMode by mutableStateOf(CaptureMode.Video)
-
     /** The running Recording's mode, or the one chosen for the next. */
-    val mode: CaptureMode get() = (recording.state as? RecordingState.Recording)?.mode ?: selectedMode
+    val mode: CaptureMode get() = (recording.state as? RecordingState.Recording)?.mode ?: recording.selectedMode
 
     val isRecording: Boolean get() = recording.state is RecordingState.Recording
 
@@ -37,19 +38,20 @@ class CaptureState(
     /** Switching mode during a recording would cut what is being captured. */
     val canChangeMode: Boolean get() = !isRecording
 
-    /** Sound-only recording does not exist yet (#11): never pretend to record. */
-    val canRecord: Boolean get() = isRecording || mode == CaptureMode.Video
-
     /** Why the last Recording stopped, when the user did not stop it. */
     val stopMessage: StopReason?
         get() = (recording.state as? RecordingState.Stopped)?.reason?.takeIf { it != StopReason.User }
 
     /**
-     * The user chose Audio without notifications: the screen explains why they are needed. In Audio,
-     * black screen and phone in a pocket, the notification is the only sign that it records.
+     * The user chose Audio without notifications, or the app opens in Audio since they were turned
+     * off: the screen explains why they are needed. In Audio, black screen and phone in a pocket,
+     * the notification is the only sign that it records.
      */
-    var isExplainingAudio by mutableStateOf(false)
-        private set
+    val isExplainingAudio: Boolean get() = explainingAudio && !isRecording
+
+    private var explainingAudio by mutableStateOf(
+        recording.selectedMode == CaptureMode.Audio && permissions.notifications != NotificationStatus.Granted,
+    )
 
     /** Android will no longer ask for notifications: only its settings can grant them. */
     val notificationsDeniedForGood: Boolean get() = permissions.notifications == NotificationStatus.DeniedForGood
@@ -57,9 +59,9 @@ class CaptureState(
     fun selectMode(mode: CaptureMode) {
         if (!canChangeMode) return
         if (mode == CaptureMode.Audio && permissions.notifications != NotificationStatus.Granted) {
-            isExplainingAudio = true
+            explainingAudio = true
         } else {
-            selectedMode = mode
+            recording.selectMode(mode)
         }
     }
 
@@ -68,23 +70,22 @@ class CaptureState(
         if (notificationsDeniedForGood) permissions.openSettings() else permissions.requestNotifications()
     }
 
+    /** Gives up on Audio: the app opened in it goes back to Video. */
     fun cancelAudio() {
-        isExplainingAudio = false
+        explainingAudio = false
+        if (recording.selectedMode == CaptureMode.Audio) recording.selectMode(CaptureMode.Video)
     }
 
     /** Switches to Audio once the notifications the user was asked for are granted. */
     fun onNotificationsChanged() {
-        if (isExplainingAudio && permissions.notifications == NotificationStatus.Granted) {
-            isExplainingAudio = false
-            selectedMode = CaptureMode.Audio
+        if (explainingAudio && permissions.notifications == NotificationStatus.Granted) {
+            explainingAudio = false
+            recording.selectMode(CaptureMode.Audio)
         }
     }
 
     fun toggleRecording() {
-        when {
-            isRecording -> recording.stop()
-            canRecord -> recording.start(mode)
-        }
+        if (isRecording) recording.stop() else recording.start(mode)
     }
 
     /** Keeps [elapsed] up to date while recording, waking once per displayed second. */

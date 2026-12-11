@@ -42,7 +42,7 @@ class CaptureScreenTest {
 
     private val permissions = FakePermissionSource()
     private val clock = TestTimeSource()
-    private val recording = FakeRecordingControl(clock)
+    private var recording = FakeRecordingControl(clock)
     private var settingsOpened = 0
     private var uploads by mutableStateOf(UploadStatus())
 
@@ -164,13 +164,64 @@ class CaptureScreenTest {
     }
 
     @Test
-    fun `the record button stays disabled in Audio, until sound-only recording exists`() {
+    fun `in Audio, the record button starts an Audio Recording`() {
         showCaptureScreenWithPermissions()
 
         compose.onNodeWithText("Audio").performClick()
+        compose.onNodeWithContentDescription("Start recording").assertIsEnabled().performClick()
 
-        compose.onNodeWithContentDescription("Start recording").assertIsNotEnabled().performClick()
-        assertEquals(emptyList<CaptureMode>(), recording.starts)
+        assertEquals(listOf(CaptureMode.Audio), recording.starts)
+        compose.onNodeWithContentDescription("Stop recording").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Audio mode").assertIsDisplayed()
+    }
+
+    @Test
+    fun `choosing a mode hands it to the recorder, which opens or closes the camera`() {
+        showCaptureScreenWithPermissions()
+
+        compose.onNodeWithText("Audio").performClick()
+        assertEquals(CaptureMode.Audio, recording.selectedMode)
+
+        compose.onNodeWithText("Video").performClick()
+        assertEquals(CaptureMode.Video, recording.selectedMode)
+    }
+
+    @Test
+    fun `the screen opens on the mode the recorder remembers from the last launch`() {
+        recording = FakeRecordingControl(clock, remembered = CaptureMode.Audio)
+
+        showCaptureScreenWithPermissions()
+
+        compose.onNodeWithContentDescription("Audio mode").assertIsDisplayed()
+        compose.onNodeWithTag(VIEWFINDER).assertDoesNotExist()
+        compose.onNodeWithText("the notification is the only sign", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `remembered in Audio but without notifications, the screen opens on why they are needed`() {
+        recording = FakeRecordingControl(clock, remembered = CaptureMode.Audio)
+
+        showCaptureScreenWithPermissions(notifications = NotificationStatus.Denied)
+
+        compose.onNodeWithText("the notification is the only sign", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Allow notifications").performClick()
+        permissions.answerNotifications(granted = true)
+
+        compose.onNodeWithText("the notification is the only sign", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Audio mode").assertIsDisplayed()
+        assertEquals(CaptureMode.Audio, recording.selectedMode)
+    }
+
+    @Test
+    fun `remembered in Audio but without notifications, giving up on Audio switches to Video`() {
+        recording = FakeRecordingControl(clock, remembered = CaptureMode.Audio)
+        showCaptureScreenWithPermissions(notifications = NotificationStatus.Denied)
+
+        compose.onNodeWithText("Cancel").performClick()
+
+        compose.onNodeWithText("the notification is the only sign", substring = true).assertDoesNotExist()
+        compose.onNodeWithTag(VIEWFINDER).assertIsDisplayed()
+        assertEquals(CaptureMode.Video, recording.selectedMode)
     }
 
     @Test
@@ -248,6 +299,33 @@ class CaptureScreenTest {
         compose.onNodeWithText("the camera or the encoder failed", substring = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("Start recording").performClick()
         compose.onNodeWithText("the camera or the encoder failed", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `when the microphone or an encoder fails in Audio, the screen speaks of the microphone`() {
+        showCaptureScreenWithPermissions()
+        compose.onNodeWithText("Audio").performClick()
+        compose.onNodeWithContentDescription("Start recording").performClick()
+
+        recording.stoppedBy(StopReason.Failure)
+
+        compose.onNodeWithText("the microphone or the encoder failed", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("camera", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "fr")
+    fun `on a phone in French, a failure says what failed, in French`() {
+        showCaptureScreenWithPermissions()
+        compose.onNodeWithContentDescription("Démarrer l’enregistrement").performClick()
+        recording.stoppedBy(StopReason.Failure)
+        compose.onNodeWithText("la caméra ou l’encodage a lâché", substring = true).assertIsDisplayed()
+
+        compose.onNodeWithText("Audio").performClick()
+        compose.onNodeWithContentDescription("Démarrer l’enregistrement").performClick()
+        recording.stoppedBy(StopReason.Failure)
+
+        compose.onNodeWithText("le micro ou l’encodage a lâché", substring = true).assertIsDisplayed()
     }
 
     @Test

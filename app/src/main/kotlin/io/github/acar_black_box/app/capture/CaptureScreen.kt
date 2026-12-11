@@ -30,7 +30,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -113,7 +112,7 @@ private fun CaptureContent(
                 Chronometer(state.elapsed, Modifier.align(Alignment.TopCenter).padding(top = 16.dp))
             }
             val messageModifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp, start = 24.dp, end = 24.dp)
-            state.stopMessage?.let { reason -> StopMessage(reason, messageModifier) }
+            state.stopMessage?.let { reason -> StopMessage(reason, state.mode, messageModifier) }
             IconButton(onClick = onOpenSettings, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                 Icon(
                     painter = painterResource(R.drawable.ic_settings),
@@ -136,7 +135,7 @@ private fun CaptureContent(
                 }
                 ModeSelector(selected = state.mode, enabled = state.canChangeMode, onSelect = state::selectMode)
                 Spacer(Modifier.height(16.dp))
-                RecordButton(isRecording = state.isRecording, enabled = state.canRecord, onClick = state::toggleRecording)
+                RecordButton(isRecording = state.isRecording, onClick = state::toggleRecording)
             }
         }
         if (state.isExplainingAudio) {
@@ -150,10 +149,13 @@ private fun CaptureContent(
 }
 
 @Composable
-private fun StopMessage(reason: StopReason, modifier: Modifier = Modifier) {
+private fun StopMessage(reason: StopReason, mode: CaptureMode, modifier: Modifier = Modifier) {
     val text = when (reason) {
         StopReason.LowStorage -> R.string.recording_stopped_low_storage
-        StopReason.Failure -> R.string.recording_stopped_failure
+        StopReason.Failure -> when (mode) {
+            CaptureMode.Video -> R.string.recording_stopped_failure
+            CaptureMode.Audio -> R.string.recording_stopped_failure_audio
+        }
         StopReason.User -> return
     }
     ScreenMessage(stringResource(text), modifier)
@@ -172,7 +174,7 @@ private fun ScreenMessage(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** Over the viewfinder, until the user allows notifications or gives up on Audio. */
+/** Over the viewfinder or the black screen, until the user allows notifications or gives up on Audio. */
 @Composable
 private fun AudioNeedsNotifications(deniedForGood: Boolean, onAllow: () -> Unit, onCancel: () -> Unit) {
     Column(
@@ -209,16 +211,15 @@ private fun Chronometer(elapsed: Duration, modifier: Modifier = Modifier) {
 
 /** Red circle when idle, red square while recording, inside a white ring. */
 @Composable
-private fun RecordButton(isRecording: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun RecordButton(isRecording: Boolean, onClick: () -> Unit) {
     val description = stringResource(if (isRecording) R.string.record_stop else R.string.record_start)
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(76.dp)
-            .alpha(if (enabled) 1f else 0.4f)
             .border(4.dp, Color.White, CircleShape)
             .clip(CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
     ) {
         val innerSize by animateDpAsState(if (isRecording) 30.dp else 60.dp, label = "record button size")

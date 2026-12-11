@@ -15,6 +15,7 @@ import java.util.UUID
 
 /**
  * Writes Recordings as they are captured, in Segments of about 2 seconds: each one a complete MP4,
+ * with an H.264 track and an AAC one in Video, a single AAC track in Audio,
  * built in memory, sealed with [sealer] and stored in [directory], the queue of Segments to send.
  * Only the Segment being captured lives in memory; a sudden stop loses at most that one.
  *
@@ -39,7 +40,8 @@ class SegmentWriter(
     fun closeInterrupted() = queue.closeInterrupted()
 
     /**
-     * @param rotationDegrees how to turn the images to show them upright, fixed for the whole Recording.
+     * @param rotationDegrees how to turn the images to show them upright, fixed for the whole
+     *   Recording; unused in Audio.
      * @param startedAt when the capture started, by the phone's clock.
      */
     fun start(mode: CaptureMode, rotationDegrees: Int, startedAt: Instant): RecordingWriter {
@@ -62,28 +64,30 @@ class SegmentWriter(
         private var videoFormat: TrackFormat.Video? = null
         private var audioFormat: TrackFormat.Audio? = null
 
-        /** The Segment being captured; null until the first video key frame. */
+        /** The Segment being captured; null until the first video key frame, or the first AAC frame in Audio. */
         private var current: PendingSegment? = null
 
         /** The next Segment, once a key frame decided where [current] ends; it waits for audio to get there. */
         private var next: PendingSegment? = null
 
         /**
-         * Adds a sample. A new Segment starts on the first video key frame once [SEGMENT_DURATION_US]
-         * is reached; audio is cut exactly at that key frame's timestamp.
+         * Adds a sample. In Video, a new Segment starts on the first video key frame once
+         * [SEGMENT_DURATION_US] is reached; audio is cut exactly at that key frame's timestamp. In
+         * Audio, where every AAC frame reads alone, it starts on the first AAC frame once
+         * [SEGMENT_DURATION_US] is reached.
          *
          * @return why the Recording stopped by itself, if it just did; null while it goes on.
          */
         fun write(sample: EncodedSample): StopReason? {
             check(!finished) { "The Recording is finished" }
             when (val format = sample.format) {
-                is TrackFormat.Video -> {
+                is TrackFormat.Video -> if (mode == CaptureMode.Video) {
                     videoFormat = format
                     writeVideo(sample)
                 }
                 is TrackFormat.Audio -> {
                     audioFormat = format
-                    writeAudio(sample)
+                    if (mode == CaptureMode.Audio) writeSoundOnly(sample) else writeSoundWithVideo(sample)
                 }
             }
             return if (lowStorage) {
@@ -140,7 +144,23 @@ class SegmentWriter(
             (this.next ?: this.current!!).video += sample
         }
 
-        private fun writeAudio(sample: EncodedSample) {
+        private fun writeSoundOnly(sample: EncodedSample) {
+            val time = sample.presentationTimeUs
+            val current = current
+            when {
+                current == null -> {
+                    firstTimeUs = time
+                    this.current = PendingSegment(time)
+                }
+                time - current.startTimeUs >= SEGMENT_DURATION_US -> {
+                    store(current, endTimeUs = time)
+                    this.current = PendingSegment(time)
+                }
+            }
+            this.current!!.audio += sample
+        }
+
+        private fun writeSoundWithVideo(sample: EncodedSample) {
             val current = current ?: return
             val time = sample.presentationTimeUs
             if (time < current.startTimeUs) return // Before the first image, or too late for its Segment.
@@ -182,11 +202,15 @@ class SegmentWriter(
                     Mp4Muxer.LAST_SAMPLE_DURATION_BEHAVIOR_SET_FROM_END_OF_STREAM_BUFFER_OR_DUPLICATE_PREVIOUS,
                 )
                 .build()
-            muxer.addMetadataEntry(Mp4OrientationData(rotationDegrees))
-            val videoTrack = muxer.addTrack(videoFormat!!.toMedia3())
+            val videoTrack = if (mode == CaptureMode.Video) {
+                muxer.addMetadataEntry(Mp4OrientationData(rotationDegrees))
+                muxer.addTrack(videoFormat!!.toMedia3())
+            } else {
+                null
+            }
             val audioTrack = audioFormat?.takeIf { segment.audio.isNotEmpty() }?.let { muxer.addTrack(it.toMedia3()) }
             interleave(segment.video, segment.audio).forEach { sample ->
-                val track = if (sample.format is TrackFormat.Video) videoTrack else audioTrack!!
+                val track = if (sample.format is TrackFormat.Video) videoTrack!! else audioTrack!!
                 val flags = if (sample.isKeyFrame) C.BUFFER_FLAG_KEY_FRAME else 0
                 muxer.writeSampleData(
                     track,
@@ -195,7 +219,9 @@ class SegmentWriter(
                 )
             }
             if (endTimeUs != null) {
-                muxer.writeSampleData(videoTrack, ByteBuffer.allocate(0), BufferInfo(endTimeUs, 0, C.BUFFER_FLAG_END_OF_STREAM))
+                // The last image, or in Audio the last AAC frame, lasts until the next Segment starts.
+                val track = videoTrack ?: audioTrack!!
+                muxer.writeSampleData(track, ByteBuffer.allocate(0), BufferInfo(endTimeUs, 0, C.BUFFER_FLAG_END_OF_STREAM))
             }
             muxer.close()
             return output.toByteArray()
@@ -220,7 +246,7 @@ class SegmentWriter(
     }
 
     companion object {
-        /** A Segment lasts at least this long, up to the next video key frame. */
+        /** A Segment lasts at least this long, up to the next video key frame, or AAC frame in Audio. */
         const val SEGMENT_DURATION_US = 2_000_000L
 
         /** Under this much free space, the Recording stops cleanly. */
