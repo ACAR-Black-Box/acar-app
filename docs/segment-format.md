@@ -33,4 +33,4 @@ Dans le stockage privé de l'app : `files/recordings/<Enregistrement>/`. Le doss
 - `NNNNNN-<sha256>.segment` : le Segment numéro `NNNNNN`, nommé d'après son SHA-256 en hexadécimal.
 - `end` : `status=Finished|Interrupted` (**terminé** ou **interrompu**), `segments=<nombre de Segments>`.
 
-Chaque fichier est écrit sous un nom temporaire en `.tmp`, synchronisé sur le disque, puis renommé : un fichier sous son nom définitif est toujours complet. Au lancement, les `.tmp` sont jetés et tout Enregistrement sans `end` est clos comme interrompu.
+Chaque fichier est écrit sous un nom temporaire en `.tmp`, synchronisé sur le disque, puis renommé, et son dossier synchronisé à son tour : un fichier sous son nom définitif est toujours complet et survit à une coupure de courant. Au lancement, les `.tmp` sont jetés et tout Enregistrement sans `end` est clos comme interrompu.

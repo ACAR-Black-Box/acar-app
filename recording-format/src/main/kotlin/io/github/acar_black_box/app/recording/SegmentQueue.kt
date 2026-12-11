@@ -3,6 +3,8 @@ package io.github.acar_black_box.app.recording
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.channels.FileChannel
+import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.UUID
@@ -35,14 +37,16 @@ data class StoredRecording(val start: RecordingStart, val end: RecordingEnd?, va
  * - `NNNNNN-<sha256>.segment`, one per Segment;
  * - `end`, written when it ends, as finished or interrupted.
  *
- * Every file is written to a temporary name, synced to disk, then renamed, so that a file under its
- * final name is always complete. Nothing in this folder is ever readable without the server's key.
+ * Every file is written to a temporary name, synced to disk, then renamed, and its folder synced in
+ * turn, so that a file under its final name is always complete and survives a sudden stop. Nothing
+ * in this folder is ever readable without the server's key.
  */
 class SegmentQueue(private val directory: File) {
 
     fun open(start: RecordingStart) {
         val folder = folderOf(start.recordingId)
-        if (!folder.isDirectory && !folder.mkdirs()) throw IOException("Cannot create $folder")
+        createDirectory(directory)
+        createDirectory(folder)
         writeAtomically(
             File(folder, START),
             "recording=${start.recordingId}\nmode=${start.mode.name}\nstartedAt=${start.startedAt.toEpochMilli()}\n",
@@ -122,6 +126,24 @@ class SegmentQueue(private val directory: File) {
                 temporary.delete()
                 throw IOException("Cannot move $temporary to $file")
             }
+            syncDirectory(file.parentFile)
+        }
+
+        /** Creates [folder] if it is missing, durably: see [syncDirectory]. Its parent must exist. */
+        fun createDirectory(folder: File) {
+            if (folder.isDirectory) return
+            if (!folder.mkdir()) throw IOException("Cannot create $folder")
+            syncDirectory(folder.parentFile)
+        }
+
+        /** Makes a rename or a creation in [folder] durable: until then, a power cut may undo it. */
+        fun syncDirectory(folder: File) {
+            val channel = try {
+                FileChannel.open(folder.toPath(), StandardOpenOption.READ)
+            } catch (e: IOException) {
+                return // Some file systems cannot open a folder to sync it; the file itself is already synced.
+            }
+            channel.use { it.force(true) }
         }
 
         fun readProperties(file: File): Map<String, String> = file.readLines(Charsets.UTF_8)
