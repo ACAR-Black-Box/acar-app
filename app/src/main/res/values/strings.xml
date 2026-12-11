@@ -27,6 +27,7 @@
 
     <string name="recording_stopped_low_storage">Recording stopped: the phone is almost full. Everything recorded so far is kept.</string>
     <string name="recording_stopped_failure">Recording stopped: the camera or the encoder failed. Everything recorded so far is kept.</string>
+    <string name="recording_unavailable">This version cannot record yet.</string>
 
     <string name="notification_channel">Recording</string>
     <string name="notification_title">Recording in progress</string>

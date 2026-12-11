@@ -63,6 +63,8 @@ class RecordingService : LifecycleService(), RecordingControl {
     override var state: RecordingState by mutableStateOf(lastStop?.let(RecordingState::Stopped) ?: RecordingState.Idle)
         private set
 
+    override val hasKey: Boolean get() = RecordingKey.publicKey != null
+
     private lateinit var renderer: CameraRenderer
     private lateinit var segments: SegmentWriter
     private lateinit var orientation: OrientationEventListener
@@ -183,7 +185,8 @@ class RecordingService : LifecycleService(), RecordingControl {
         if (active != null || mode != CaptureMode.Video) return // Sound-only recording comes with #11.
         val camera = camera
         val cameraSize = cameraSize
-        if (camera == null || cameraSize == null || RecordingKey.publicKey == null) {
+        if (!hasKey) return // The screen says why: see RecordingControl.hasKey.
+        if (camera == null || cameraSize == null) {
             state = RecordingState.Stopped(StopReason.Failure)
             return
         }

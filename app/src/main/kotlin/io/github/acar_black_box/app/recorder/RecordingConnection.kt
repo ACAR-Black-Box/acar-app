@@ -31,6 +31,8 @@ class RecordingConnection internal constructor(private val context: Context) : R
 
     override val state: RecordingState get() = service?.state ?: RecordingState.Idle
 
+    override val hasKey: Boolean get() = RecordingKey.publicKey != null
+
     override fun start(mode: CaptureMode) {
         service?.start(mode)
     }

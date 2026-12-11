@@ -13,6 +13,8 @@ class FakeRecordingControl(private val clock: TestTimeSource) : RecordingControl
     override var state: RecordingState by mutableStateOf(RecordingState.Idle)
         private set
 
+    override var hasKey: Boolean by mutableStateOf(true)
+
     val starts = mutableListOf<CaptureMode>()
     var stops = 0
         private set

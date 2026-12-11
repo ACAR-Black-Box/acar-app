@@ -37,8 +37,11 @@ class CaptureState(
     /** Switching mode during a recording would cut what is being captured. */
     val canChangeMode: Boolean get() = !isRecording
 
-    /** Sound-only recording does not exist yet (#11): never pretend to record. */
-    val canRecord: Boolean get() = isRecording || mode == CaptureMode.Video
+    /** Whether there is a key to seal Segments with; without one the app does not record, and says so. */
+    val hasKey: Boolean get() = recording.hasKey
+
+    /** Sound-only recording does not exist yet (#11), nor recording without a key: never pretend to record. */
+    val canRecord: Boolean get() = isRecording || (mode == CaptureMode.Video && hasKey)
 
     /** Why the last Recording stopped, when the user did not stop it. */
     val stopMessage: StopReason?

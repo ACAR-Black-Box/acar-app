@@ -166,6 +166,17 @@ class CaptureScreenTest {
     }
 
     @Test
+    fun `without a key to seal Segments with, the screen says it cannot record yet and never pretends to`() {
+        recording.hasKey = false
+        showCaptureScreenWithPermissions()
+
+        compose.onNodeWithText("This version cannot record yet", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Start recording").assertIsNotEnabled().performClick()
+        assertEquals(emptyList<CaptureMode>(), recording.starts)
+        compose.onNodeWithText("the camera or the encoder failed", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `the record button starts a Recording, and a second press stops it`() {
         showCaptureScreenWithPermissions()
 
@@ -267,6 +278,8 @@ class CaptureScreenTest {
         compose.onNodeWithText("Audio").performClick()
         seen += everythingOnScreen()
         permissions.answerNotifications(granted = true)
+        seen += everythingOnScreen()
+        recording.hasKey = false
         seen += everythingOnScreen()
 
         assertTrue("the screen shows nothing to check", seen.isNotEmpty())

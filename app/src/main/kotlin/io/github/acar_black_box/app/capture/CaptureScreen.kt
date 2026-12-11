@@ -98,8 +98,10 @@ private fun CaptureContent(state: CaptureState, viewfinder: @Composable (Modifie
                 LaunchedEffect(startedAt) { state.runChronometer() }
                 Chronometer(state.elapsed, Modifier.align(Alignment.TopCenter).padding(top = 16.dp))
             }
-            state.stopMessage?.let { reason ->
-                StopMessage(reason, Modifier.align(Alignment.TopCenter).padding(top = 64.dp, start = 24.dp, end = 24.dp))
+            val messageModifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp, start = 24.dp, end = 24.dp)
+            when {
+                !state.hasKey -> ScreenMessage(stringResource(R.string.recording_unavailable), messageModifier)
+                else -> state.stopMessage?.let { reason -> StopMessage(reason, messageModifier) }
             }
             // Entry point for the settings to come (#9); it opens nothing yet.
             IconButton(onClick = {}, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
@@ -135,8 +137,13 @@ private fun StopMessage(reason: StopReason, modifier: Modifier = Modifier) {
         StopReason.Failure -> R.string.recording_stopped_failure
         StopReason.User -> return
     }
+    ScreenMessage(stringResource(text), modifier)
+}
+
+@Composable
+private fun ScreenMessage(text: String, modifier: Modifier = Modifier) {
     Text(
-        text = stringResource(text),
+        text = text,
         color = Color.White,
         style = MaterialTheme.typography.bodyMedium,
         textAlign = TextAlign.Center,

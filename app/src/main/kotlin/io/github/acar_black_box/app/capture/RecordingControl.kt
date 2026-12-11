@@ -23,6 +23,9 @@ sealed interface RecordingState {
 interface RecordingControl {
     val state: RecordingState
 
+    /** Whether there is a key to seal Segments with. Without one the app does not record (#9). */
+    val hasKey: Boolean
+
     fun start(mode: CaptureMode)
 
     fun stop()
